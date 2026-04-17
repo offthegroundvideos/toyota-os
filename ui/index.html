@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Toyota OS UI</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="side-rail mobile-collapsed" id="side-rail">
+      <div class="brand-block">
+        <div class="brand-identity">
+          <div class="brand-mark">TO</div>
+          <div>
+            <p class="eyebrow">Jack Marley Riggs Dealer OS</p>
+            <h1>Toyota OS</h1>
+          </div>
+        </div>
+        <button class="rail-toggle-button" id="rail-toggle-button" aria-expanded="false" aria-controls="rail-nav rail-status">
+          Menu
+        </button>
+      </div>
+
+      <nav class="rail-nav" id="rail-nav">
+        <button class="rail-link active" data-screen="mission-control">Mission Control</button>
+        <button class="rail-link" data-screen="finance-desk">Finance Desk</button>
+        <button class="rail-link" data-screen="routeone-board">RouteOne Board</button>
+        <button class="rail-link" data-screen="deal-jacket">Deal Jacket Tracker</button>
+        <button class="rail-link" data-screen="approval-queue">Approval Queue</button>
+        <button class="rail-link" data-screen="leads">Lead Detail</button>
+        <button class="rail-link" data-screen="daily-command">Daily Command</button>
+        <button class="rail-link" data-screen="adapters">Adapters</button>
+      </nav>
+
+      <section class="rail-status" id="rail-status">
+        <p class="section-label">System</p>
+        <div class="status-list" id="system-status"></div>
+      </section>
+    </aside>
+
+    <main class="workspace">
+      <header class="workspace-header">
+        <div>
+          <p class="eyebrow" id="screen-eyebrow">Mission Control</p>
+          <h2 id="screen-title">Human-reviewed sales operating surface</h2>
+          <p class="subcopy" id="screen-subcopy">Live Toyota OS data from Postgres, surfaced through a local UI server.</p>
+        </div>
+        <div class="header-actions">
+          <button class="ghost-button" id="refresh-button">Refresh State</button>
+          <button class="solid-button" id="focus-queue-button">Open Queue</button>
+        </div>
+      </header>
+
+      <section class="screen visible" id="screen-mission-control">
+        <section class="hero-strip" id="hero-strip"></section>
+        <article class="surface">
+          <div class="surface-header">
+            <div>
+              <p class="section-label">Sales Benchmarks</p>
+              <h3>North star visibility</h3>
+            </div>
+          </div>
+          <div class="benchmark-grid" id="benchmark-grid"></div>
+          <div class="activity-list" id="benchmark-notes"></div>
+        </article>
+        <article class="surface command-deck">
+          <div class="surface-header">
+            <div>
+              <p class="section-label">Deal Intelligence</p>
+              <h3>Front and backend gross signals</h3>
+            </div>
+          </div>
+          <div class="deal-intel-grid" id="deal-intel-grid"></div>
+        </article>
+        <section class="content-grid">
+          <section class="main-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Selected Lead</p>
+                  <h3 id="mc-lead-name">Lead</h3>
+                </div>
+                <span class="pill pending" id="mc-lead-status">Pending</span>
+              </div>
+              <div class="score-row">
+                <div class="score-box">
+                  <span>Lead score</span>
+                  <strong id="mc-lead-score">0</strong>
+                </div>
+                <div class="score-box">
+                  <span>Urgency</span>
+                  <strong id="mc-lead-urgency">0</strong>
+                </div>
+                <div class="score-box">
+                  <span>Task</span>
+                  <strong id="mc-task-status">NONE</strong>
+                </div>
+              </div>
+              <div class="detail-grid">
+                <div class="detail-row">
+                  <label>Vehicle</label>
+                  <div id="mc-lead-vehicle">-</div>
+                </div>
+                <div class="detail-row">
+                  <label>Source</label>
+                  <div id="mc-lead-source">-</div>
+                </div>
+                <div class="detail-row">
+                  <label>Next action</label>
+                  <div id="mc-next-action">-</div>
+                </div>
+                <div class="detail-row">
+                  <label>AI summary</label>
+                  <div id="mc-summary">-</div>
+                </div>
+              </div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Latest Approval Draft</p>
+                  <h3>Human in the loop</h3>
+                </div>
+                <span class="pill queue" id="mc-draft-pill">Pending</span>
+              </div>
+              <div class="draft-message" id="mc-draft-message"></div>
+            </article>
+          </section>
+
+          <section class="side-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Runtime Trace</p>
+                  <h3>Latest intake</h3>
+                </div>
+                <span class="pill success" id="mc-runtime-pill">Live</span>
+              </div>
+              <div class="trace-list" id="trace-list"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Recent Activity</p>
+                  <h3>Latest events</h3>
+                </div>
+              </div>
+              <div class="activity-list" id="activity-list"></div>
+            </article>
+          </section>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-finance-desk">
+        <section class="hero-strip" id="finance-hero-strip"></section>
+        <section class="content-grid finance-desk-grid">
+          <section class="main-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Finance Priority List</p>
+                  <h3>Leads that need desk time now</h3>
+                </div>
+              </div>
+              <div class="table-list" id="finance-priority-list"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Finance Desk Notes</p>
+                  <h3 id="finance-selected-name">Select a lead</h3>
+                </div>
+                <span class="pill queue" id="finance-selected-pill">Ready</span>
+              </div>
+              <div class="detail-grid" id="finance-selected-grid"></div>
+              <div class="activity-list" id="finance-next-actions"></div>
+            </article>
+          </section>
+
+          <section class="side-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Deal Jacket</p>
+                  <h3>Readiness check</h3>
+                </div>
+              </div>
+              <div class="checklist-grid" id="finance-checklist"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">RouteOne Context</p>
+                  <h3>Compliance and lender prep</h3>
+                </div>
+              </div>
+              <div class="detail-grid" id="finance-routeone-grid"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Payment Snapshot</p>
+                  <h3>Structure at a glance</h3>
+                </div>
+              </div>
+              <div class="detail-grid" id="finance-payment-grid"></div>
+              <pre class="code-block" id="finance-payment-result">Select a lead to see the payment desk snapshot.</pre>
+            </article>
+          </section>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-routeone-board">
+        <section class="hero-strip" id="routeone-hero-strip"></section>
+        <section class="content-grid finance-desk-grid">
+          <section class="main-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">RouteOne Priority List</p>
+                  <h3>Files that need finance desk attention</h3>
+                </div>
+              </div>
+              <div class="table-list" id="routeone-priority-list"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Selected RouteOne File</p>
+                  <h3 id="routeone-selected-name">Select a lead</h3>
+                </div>
+                <span class="pill queue" id="routeone-selected-pill">Ready</span>
+              </div>
+              <div class="detail-grid" id="routeone-selected-grid"></div>
+              <div class="activity-list" id="routeone-next-actions"></div>
+            </article>
+          </section>
+
+          <section class="side-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">RouteOne Status Update</p>
+                  <h3>Stage, stips, and next action</h3>
+                </div>
+              </div>
+              <div class="backend-profile-grid">
+                <label class="backend-field">
+                  <span>RouteOne stage</span>
+                  <select id="routeone-stage-select"></select>
+                </label>
+                <label class="backend-field">
+                  <span>Missing stips</span>
+                  <textarea id="routeone-missing-stips-input" rows="4" placeholder="One per line or comma separated"></textarea>
+                </label>
+                <label class="backend-field">
+                  <span>Next action</span>
+                  <input id="routeone-next-action-input" type="text" placeholder="Call lender, collect stips, send buyer's order..." />
+                </label>
+                <label class="backend-field">
+                  <span>Notes</span>
+                  <textarea id="routeone-notes-input" rows="4" placeholder="Lender notes, approvals, compliance context..."></textarea>
+                </label>
+              </div>
+              <div class="button-row compact">
+                <button class="solid-button" id="routeone-save-button">Save RouteOne Status</button>
+              </div>
+              <pre class="code-block" id="routeone-status-result">Select a lead to review RouteOne.</pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Compliance Checklist</p>
+                  <h3>What needs to be in place</h3>
+                </div>
+              </div>
+              <div class="checklist-grid" id="routeone-checklist"></div>
+            </article>
+          </section>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-deal-jacket">
+        <section class="hero-strip" id="jacket-hero-strip"></section>
+        <section class="content-grid finance-desk-grid">
+          <section class="main-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Deal Jacket Priority List</p>
+                  <h3>Files that need print or upload work</h3>
+                </div>
+              </div>
+              <div class="table-list" id="jacket-priority-list"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Selected Deal Jacket</p>
+                  <h3 id="jacket-selected-name">Select a lead</h3>
+                </div>
+                <span class="pill queue" id="jacket-selected-pill">Ready</span>
+              </div>
+              <div class="detail-grid" id="jacket-selected-grid"></div>
+              <div class="activity-list" id="jacket-next-actions"></div>
+            </article>
+          </section>
+
+          <section class="side-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Deal Jacket Status</p>
+                  <h3>Print queue, upload queue, and delivery state</h3>
+                </div>
+              </div>
+              <div class="backend-profile-grid">
+                <label class="backend-field">
+                  <span>Jacket status</span>
+                  <select id="jacket-status-select"></select>
+                </label>
+                <label class="backend-field">
+                  <span>Missing items</span>
+                  <textarea id="jacket-missing-items-input" rows="4" placeholder="One per line or comma separated"></textarea>
+                </label>
+                <label class="backend-field">
+                  <span>Print queue</span>
+                  <textarea id="jacket-print-queue-input" rows="4" placeholder="Docs to print next"></textarea>
+                </label>
+                <label class="backend-field">
+                  <span>Upload queue</span>
+                  <textarea id="jacket-upload-queue-input" rows="4" placeholder="Docs to upload to Tekion"></textarea>
+                </label>
+                <label class="backend-field">
+                  <span>Delivery status</span>
+                  <select id="jacket-delivery-status-select"></select>
+                </label>
+                <label class="backend-field">
+                  <span>Notes</span>
+                  <textarea id="jacket-notes-input" rows="4" placeholder="Doc notes, print notes, delivery blockers..."></textarea>
+                </label>
+              </div>
+              <div class="button-row compact">
+                <button class="solid-button" id="jacket-save-button">Save Deal Jacket</button>
+              </div>
+              <pre class="code-block" id="jacket-status-result">Select a lead to review the deal jacket.</pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Jacket Checklist</p>
+                  <h3>Documents that should be ready</h3>
+                </div>
+              </div>
+              <div class="checklist-grid" id="jacket-checklist"></div>
+            </article>
+          </section>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-approval-queue">
+        <article class="surface">
+          <div class="surface-header">
+            <div>
+              <p class="section-label">Approval Queue</p>
+              <h3>Pending drafts</h3>
+            </div>
+          </div>
+          <div class="table-list" id="queue-list"></div>
+        </article>
+      </section>
+
+      <section class="screen" id="screen-leads">
+        <section class="content-grid">
+          <section class="main-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Lead Directory</p>
+                  <h3>Live leads</h3>
+                </div>
+              </div>
+              <div class="table-list" id="lead-list"></div>
+            </article>
+          </section>
+          <section class="side-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Lead Detail</p>
+                  <h3 id="detail-lead-name">Select a lead</h3>
+                </div>
+              </div>
+              <div class="detail-grid" id="lead-detail-grid"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Lead Tasks</p>
+                  <h3>Open work</h3>
+                </div>
+              </div>
+              <div class="activity-list" id="lead-task-list"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Vehicle Intelligence</p>
+                  <h3>Model match and selling script</h3>
+                </div>
+              </div>
+              <div class="backend-profile-grid">
+                <label class="backend-field">
+                  <span>Make</span>
+                  <input id="vehicle-make-input" type="text" placeholder="Toyota, Honda, Ford..." />
+                </label>
+                <label class="backend-field">
+                  <span>Model</span>
+                  <input id="vehicle-model-input" type="text" placeholder="Camry, CR-V, F-150..." />
+                </label>
+                <label class="backend-field">
+                  <span>Trim</span>
+                  <input id="vehicle-trim-input" type="text" placeholder="XSE, EX-L, Sport..." />
+                </label>
+                <label class="backend-field">
+                  <span>Year</span>
+                  <input id="vehicle-year-input" type="text" placeholder="2025" />
+                </label>
+                <label class="backend-field">
+                  <span>Powertrain</span>
+                  <input id="vehicle-powertrain-input" type="text" placeholder="Hybrid, AWD, Gas..." />
+                </label>
+                <label class="backend-field">
+                  <span>Body style</span>
+                  <input id="vehicle-body-style-input" type="text" placeholder="Sedan, SUV, Pickup..." />
+                </label>
+              </div>
+              <div class="button-row compact">
+                <button class="ghost-button" id="vehicle-profile-save-button">Save Vehicle Profile</button>
+              </div>
+              <div class="detail-grid" id="vehicle-intelligence-grid"></div>
+              <div class="activity-list" id="vehicle-selling-points"></div>
+              <div class="activity-list" id="vehicle-feature-highlights"></div>
+              <div class="activity-list" id="vehicle-talk-track"></div>
+              <pre class="code-block" id="vehicle-intelligence-result"></pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Backend Menu Copilot</p>
+                  <h3>What to present next for backend gross</h3>
+                </div>
+                <div class="button-row compact">
+                  <button class="ghost-button" id="backend-menu-apply-button">Apply Recommended Menu</button>
+                </div>
+              </div>
+              <div class="summary-tile-grid backend-menu-summary" id="backend-menu-summary"></div>
+              <div class="backend-menu-grid" id="backend-menu-recommendations"></div>
+              <div class="backend-menu-callout">
+                <div>
+                  <p class="section-label">Suggested talk track</p>
+                  <p id="backend-menu-script"></p>
+                </div>
+                <div>
+                  <p class="section-label">Value to the customer</p>
+                  <div class="activity-list" id="backend-menu-value-talk"></div>
+                </div>
+                <div>
+                  <p class="section-label">Why this order</p>
+                  <p id="backend-menu-rationale"></p>
+                </div>
+              </div>
+              <div class="backend-menu-callout soft">
+                <div>
+                  <p class="section-label">Objection handling</p>
+                  <p id="backend-menu-objection"></p>
+                </div>
+                <div>
+                  <p class="section-label">Next step</p>
+                  <p id="backend-menu-next-step"></p>
+                </div>
+              </div>
+              <div class="backend-menu-callout value-first">
+                <div>
+                  <p class="section-label">If they only want the car</p>
+                  <p id="backend-menu-low-pressure"></p>
+                </div>
+              </div>
+              <div class="backend-menu-flow">
+                <div class="surface-header">
+                  <div>
+                    <p class="section-label">Customer-first presentation flow</p>
+                    <h3>What to say in the room</h3>
+                  </div>
+                </div>
+                <div class="plan-list" id="backend-menu-flow"></div>
+              </div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Language Support</p>
+                  <h3>English-first customer language assist</h3>
+                </div>
+              </div>
+              <div class="backend-profile-grid">
+                <label class="backend-field">
+                  <span>Lead language</span>
+                  <select id="language-preference-select">
+                    <option value="ENGLISH">English</option>
+                    <option value="SPANISH">Spanish</option>
+                    <option value="BILINGUAL">Bilingual</option>
+                    <option value="UNKNOWN">Unknown</option>
+                  </select>
+                </label>
+                <label class="backend-field">
+                  <span>Translate from</span>
+                  <select id="translate-source-language">
+                    <option value="English">English</option>
+                    <option value="Spanish">Spanish</option>
+                  </select>
+                </label>
+                <label class="backend-field">
+                  <span>Translate to</span>
+                  <select id="translate-target-language">
+                    <option value="Spanish">Spanish</option>
+                    <option value="English">English</option>
+                  </select>
+                </label>
+              </div>
+              <label class="editor-label" for="translation-input">Your working copy</label>
+              <textarea id="translation-input" class="adapter-textarea compact-query" placeholder="Keep your working copy in English here. Toyota OS can show you the English meaning of Spanish messages and prepare a Spanish send version when needed."></textarea>
+              <div class="button-row compact">
+                <button class="ghost-button" id="language-save-button">Save Language</button>
+                <button class="ghost-button" id="translate-latest-inbound-button">Show Latest Customer Message In English</button>
+                <button class="solid-button" id="translate-button">Translate Current Text</button>
+                <button class="ghost-button" id="translate-latest-draft-button">Prepare Spanish Version Of Latest Draft</button>
+                <button class="ghost-button" id="translate-swap-button">Swap</button>
+              </div>
+              <div class="chip-row" id="script-quick-actions">
+                <button class="ghost-chip script-chip" data-script-key="first_touch" data-script-language="spanish">Prepare Spanish First Touch</button>
+                <button class="ghost-chip script-chip" data-script-key="follow_up" data-script-language="spanish">Prepare Spanish Follow-up</button>
+                <button class="ghost-chip script-chip" data-script-key="first_touch" data-script-language="english">Load English First Touch</button>
+                <button class="ghost-chip script-chip" data-script-key="follow_up" data-script-language="english">Load English Follow-up</button>
+              </div>
+              <pre class="code-block" id="translation-result">Translation help will appear here.</pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Call Compliance</p>
+                  <h3>Recording notice and phone prep</h3>
+                </div>
+              </div>
+              <div class="detail-grid" id="call-compliance-grid"></div>
+              <div class="activity-list">
+                <div class="activity-item">
+                  <time>Always on</time>
+                  <p>Every customer is pre-notified that phone calls may be recorded before the conversation starts.</p>
+                </div>
+              </div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Call Intelligence</p>
+                  <h3>Turn the recorded call into next steps</h3>
+                </div>
+              </div>
+              <div class="summary-tile-grid call-summary-strip" id="call-summary-strip"></div>
+              <div class="detail-grid" id="call-intelligence-grid"></div>
+              <label class="editor-label" for="call-transcript-input">Call transcript or recording notes</label>
+              <textarea id="call-transcript-input" class="adapter-textarea compact-query" placeholder="Paste the transcript here, or use the latest recorded call Toyota OS already found."></textarea>
+              <div class="button-row compact">
+                <button class="ghost-button" id="call-analysis-latest-button">Analyze Latest Call</button>
+                <button class="ghost-button" id="call-script-button">Generate Next Call Script</button>
+                <button class="solid-button" id="call-analysis-button">Analyze Transcript</button>
+              </div>
+              <div class="activity-list" id="call-intelligence-signals"></div>
+              <div class="backend-menu-callout call-script-callout">
+                <div>
+                  <p class="section-label">Call Summary</p>
+                  <p id="call-summary-note">Toyota OS will summarize the customer angle here after the call is analyzed.</p>
+                </div>
+                <div>
+                  <p class="section-label">Next Call Angle</p>
+                  <div class="plan-list" id="call-script-outline"></div>
+                </div>
+              </div>
+              <pre class="code-block call-script-output" id="call-script-output">Toyota OS will build the next call script here.</pre>
+              <div class="backend-profile-grid call-workflow-grid">
+                <label class="backend-field">
+                  <span>Queue script as</span>
+                  <select id="call-draft-channel">
+                    <option value="sms">SMS approval draft</option>
+                    <option value="email" id="call-draft-channel-email-option">Email approval draft</option>
+                  </select>
+                </label>
+                <div class="backend-field">
+                  <span>Approval flow</span>
+                  <strong>Human review first</strong>
+                  <small class="empty-inline">Route the next call script into the approval queue before anything goes out.</small>
+                </div>
+              </div>
+              <div class="button-row compact">
+                <button class="ghost-button" id="call-script-queue-button">Queue Script For Approval</button>
+              </div>
+              <pre class="code-block" id="call-draft-result">Queue the current call script into the approval flow when you are ready.</pre>
+              <div class="backend-menu-callout soft call-outcome-callout">
+                <div>
+                  <p class="section-label">Call Outcome</p>
+                  <p>Log the result the same way you would in DriveCentric so Toyota OS can steer the next action for you.</p>
+                </div>
+              </div>
+              <div class="backend-profile-grid call-outcome-grid">
+                <label class="backend-field">
+                  <span>Outcome</span>
+                  <select id="call-outcome-select">
+                    <option value="LEFT_VOICEMAIL">Left voicemail</option>
+                    <option value="SPOKE_LIVE">Spoke live</option>
+                    <option value="APPOINTMENT_SET">Appointment set</option>
+                    <option value="NEEDS_NUMBERS">Needs numbers</option>
+                    <option value="NO_ANSWER">No answer</option>
+                    <option value="CALLBACK_REQUESTED">Callback requested</option>
+                  </select>
+                </label>
+                <label class="backend-field">
+                  <span>Outcome note</span>
+                  <input id="call-outcome-notes" type="text" placeholder="Example: asked me to call back after work" />
+                </label>
+              </div>
+              <div class="button-row compact">
+                <button class="ghost-button" id="call-outcome-save-button">Save Call Outcome</button>
+              </div>
+              <pre class="code-block" id="call-outcome-result">Call outcome guidance will show here after you save it.</pre>
+              <pre class="code-block" id="call-intelligence-result">Call intelligence will appear here.</pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Payment Desk</p>
+                  <h3>Monthly payment estimator</h3>
+                </div>
+              </div>
+              <div class="backend-profile-grid">
+                <label class="backend-field">
+                  <span>Selling price</span>
+                  <input id="payment-selling-price" type="text" placeholder="0.00" />
+                </label>
+                <label class="backend-field">
+                  <span>Down payment</span>
+                  <input id="payment-down" type="text" placeholder="0.00" />
+                </label>
+                <label class="backend-field">
+                  <span>Trade credit</span>
+                  <input id="payment-trade" type="text" placeholder="0.00" />
+                </label>
+                <label class="backend-field">
+                  <span>Fees</span>
+                  <input id="payment-fees" type="text" placeholder="0.00" />
+                </label>
+                <label class="backend-field">
+                  <span>Tax rate %</span>
+                  <input id="payment-tax-rate" type="text" placeholder="8.75" />
+                </label>
+                <label class="backend-field">
+                  <span>Term months</span>
+                  <select id="payment-term-months">
+                    <option value="36">36</option>
+                    <option value="48">48</option>
+                    <option value="60">60</option>
+                    <option value="72" selected>72</option>
+                    <option value="84">84</option>
+                  </select>
+                </label>
+                <label class="backend-field">
+                  <span>Credit band</span>
+                  <select id="payment-credit-band"></select>
+                </label>
+                <label class="backend-field">
+                  <span>Estimated credit score</span>
+                  <input id="payment-credit-score" type="text" placeholder="Optional" />
+                </label>
+                <label class="backend-field">
+                  <span>APR %</span>
+                  <input id="payment-apr" type="text" placeholder="Auto-filled from band" />
+                </label>
+                <label class="backend-field">
+                  <span>Target monthly budget</span>
+                  <input id="payment-target-monthly" type="text" placeholder="Optional" />
+                </label>
+              </div>
+              <div class="button-row compact">
+                <button class="ghost-button" id="payment-save-profile-button">Save Payment Profile</button>
+                <button class="solid-button" id="payment-quote-button">Run Payment Quote</button>
+                <button class="ghost-button" id="payment-quick-quote-button">Build Quick Quotes</button>
+              </div>
+              <div class="chip-row" id="payment-term-quick-picks">
+                <button class="ghost-chip quote-chip" data-field="term" data-value="60">60 mo</button>
+                <button class="ghost-chip quote-chip" data-field="term" data-value="72">72 mo</button>
+                <button class="ghost-chip quote-chip" data-field="term" data-value="84">84 mo</button>
+                <button class="ghost-chip quote-chip" data-field="down" data-value="0">$0 down</button>
+                <button class="ghost-chip quote-chip" data-field="down" data-value="3000">$3k down</button>
+                <button class="ghost-chip quote-chip" data-field="down" data-value="5000">$5k down</button>
+              </div>
+              <div class="detail-grid" id="payment-quote-grid"></div>
+              <div class="quote-scenario-grid" id="payment-quick-quote-grid"></div>
+              <pre class="code-block" id="payment-quote-result"></pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Backend Opportunity</p>
+                  <h3>Warranty and add-on profile</h3>
+                </div>
+              </div>
+              <div class="backend-profile-grid">
+                <label class="backend-field">
+                  <span>Backend interest score</span>
+                  <input id="backend-score-input" type="range" min="0" max="100" step="5" />
+                  <strong id="backend-score-value">0</strong>
+                </label>
+                <label class="backend-field">
+                  <span>Value band</span>
+                  <select id="backend-value-band">
+                    <option value="UNKNOWN">Unknown</option>
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="VERY_HIGH">Very High</option>
+                  </select>
+                </label>
+                <label class="backend-field">
+                  <span>Finance readiness</span>
+                  <select id="backend-finance-readiness">
+                    <option value="UNKNOWN">Unknown</option>
+                    <option value="CURIOUS">Curious</option>
+                    <option value="DISCUSSING">Discussing</option>
+                    <option value="READY">Ready</option>
+                    <option value="PREAPPROVED">Preapproved</option>
+                  </select>
+                </label>
+                <label class="backend-field">
+                  <span>Payment preference</span>
+                  <input id="backend-payment-preference" type="text" placeholder="Monthly, finance, cash, lease..." />
+                </label>
+              </div>
+              <div class="backend-chip-grid" id="backend-product-grid"></div>
+              <label class="editor-label" for="backend-notes-input">Backend notes</label>
+              <textarea id="backend-notes-input" class="adapter-textarea compact-query"></textarea>
+              <div class="button-row compact">
+                <button class="solid-button" id="backend-save-button">Save Backend Profile</button>
+              </div>
+              <pre class="code-block" id="backend-profile-result"></pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Pay Tracker</p>
+                  <h3>Deal economics and stills</h3>
+                </div>
+              </div>
+              <div class="backend-profile-grid">
+                <label class="backend-field">
+                  <span>Sold at</span>
+                  <input id="deal-sold-at" type="datetime-local" />
+                </label>
+                <label class="backend-field">
+                  <span>Front gross</span>
+                  <input id="deal-front-gross" type="text" placeholder="0.00" />
+                </label>
+                <label class="backend-field">
+                  <span>Backend gross</span>
+                  <input id="deal-backend-gross" type="text" placeholder="0.00" />
+                </label>
+                <label class="backend-field">
+                  <span>Net profit</span>
+                  <input id="deal-net-profit" type="text" placeholder="0.00" />
+                </label>
+                <label class="backend-field">
+                  <span>Still / incentive name</span>
+                  <input id="deal-still-name" type="text" placeholder="Tacoma still, Corolla push..." />
+                </label>
+                <label class="backend-field">
+                  <span>Still bonus amount</span>
+                  <input id="deal-still-amount" type="text" placeholder="0.00" />
+                </label>
+              </div>
+              <div class="button-row compact">
+                <button class="solid-button" id="deal-save-button">Save Deal Economics</button>
+              </div>
+              <pre class="code-block" id="deal-profile-result"></pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Email Draft</p>
+                  <h3>Create approval-queue email</h3>
+                </div>
+              </div>
+              <p class="subcopy" id="lead-email-subcopy">Select a lead with an email address to create a pending email draft.</p>
+              <textarea id="lead-email-input" class="adapter-textarea"></textarea>
+              <div class="button-row compact">
+                <button class="solid-button" id="lead-email-create-button">Create Email Draft</button>
+              </div>
+              <pre class="code-block" id="lead-email-result"></pre>
+            </article>
+          </section>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-daily-command">
+        <section class="daily-command-grid">
+          <section class="main-column">
+            <article class="surface voice-command-center">
+              <div class="voice-command-grid">
+                <div class="voice-hero">
+                  <p class="section-label">Toyota OS Voice Concierge</p>
+                  <h3>Sales copilot for San Rafael</h3>
+                  <p class="subcopy voice-subcopy">Speak or type naturally to plan your day, recover after lunch, surface priority buyers, and get a clean spoken or written briefing back.</p>
+                  <div class="voice-mode-bar">
+                    <div class="voice-mode-copy">
+                      <p class="section-label">Mode</p>
+                      <h4>Today Voice Mode</h4>
+                      <p>Large briefing cards for the current day, with conversation still preserved underneath.</p>
+                    </div>
+                    <div class="voice-mode-toggles" id="voice-mode-toggles">
+                      <button class="voice-mode-button active" data-voice-mode="today">Today</button>
+                      <button class="voice-mode-button" data-voice-mode="conversation">Conversation</button>
+                    </div>
+                  </div>
+                  <div class="voice-orb-shell">
+                    <button class="voice-orb" id="voice-toggle-button" aria-label="Start voice conversation">
+                      <span class="voice-orb-core"></span>
+                      <span class="voice-orb-ring voice-orb-ring-one"></span>
+                      <span class="voice-orb-ring voice-orb-ring-two"></span>
+                    </button>
+                    <div class="voice-status-stack">
+                      <span class="pill queue" id="voice-status-pill">Voice Standby</span>
+                      <p class="voice-status-line" id="voice-status-line">Click the orb or press Start Voice to ask Toyota OS what your day looks like.</p>
+                    </div>
+                  </div>
+                  <div class="button-row compact voice-controls">
+                    <button class="solid-button" id="voice-start-button">Start Voice</button>
+                    <button class="ghost-button" id="voice-stop-button">Stop Voice</button>
+                    <button class="ghost-button" id="voice-speak-toggle-button">Voice Reply On</button>
+                  </div>
+                </div>
+                <div class="voice-sidecar">
+                  <article class="voice-panel today-voice-panel">
+                    <p class="section-label">Today Briefing</p>
+                    <div class="today-summary-grid" id="today-summary-grid"></div>
+                  </article>
+                  <article class="voice-panel">
+                    <p class="section-label">Live Transcript</p>
+                    <div class="voice-transcript-line">
+                      <label>You Said</label>
+                      <p id="voice-user-line">Waiting for your first prompt.</p>
+                    </div>
+                    <div class="voice-transcript-line">
+                      <label>Toyota OS</label>
+                      <p id="voice-agent-line">I’m ready to help you run the day.</p>
+                    </div>
+                  </article>
+                  <article class="voice-panel">
+                    <p class="section-label">Suggested Voice Prompts</p>
+                    <div class="voice-prompt-list" id="voice-prompt-list"></div>
+                  </article>
+                </div>
+              </div>
+            </article>
+
+            <article class="surface transcript-stage">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Conversation History</p>
+                  <h3>Assistant log</h3>
+                </div>
+                <span class="pill queue" id="conversation-pill">Live Session</span>
+              </div>
+              <div class="conversation-thread-wrap" id="conversation-thread-wrap">
+                <div class="conversation-thread" id="conversation-thread"></div>
+              </div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Daily Command</p>
+                  <h3>Schedule blocks</h3>
+                </div>
+              </div>
+              <div class="schedule-list" id="schedule-list"></div>
+            </article>
+          </section>
+
+          <section class="side-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Ask Toyota OS</p>
+                  <h3>Voice and text console</h3>
+                </div>
+              </div>
+              <p class="subcopy">Ask things like "give me my San Rafael morning briefing", "build me an 8-hour workday", "build me a 4-hour call block for Marin internet leads", "I'm taking an hour break for lunch, tell me where to pick up when I get back", "I'm back", or "show me everyone I have not touched in Marin this week".</p>
+              <label class="editor-label" for="engine-query-input">Type to Toyota OS</label>
+              <textarea id="engine-query-input" class="adapter-textarea compact-query"></textarea>
+              <div class="button-row compact">
+                <button class="solid-button" id="engine-query-button">Ask Toyota OS</button>
+                <span class="input-shortcut-hint">`Ctrl` + `Enter` to send</span>
+              </div>
+              <div class="chip-row" id="engine-example-list"></div>
+              <article class="engine-briefing" id="engine-briefing">
+                <p class="section-label">Assistant Response</p>
+                <h4 id="engine-briefing-title">No question asked yet</h4>
+                <p class="engine-briefing-copy" id="engine-briefing-copy">Ask Toyota OS for your agenda, calls, hot leads, or queue status.</p>
+                <div class="chip-row" id="engine-actions"></div>
+                <div class="button-row compact" id="engine-action-buttons"></div>
+                <div class="activity-list" id="engine-items"></div>
+              </article>
+              <pre class="code-block compact-console" id="engine-query-result"></pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Google Calendar</p>
+                  <h3>Sync-ready event feed</h3>
+                </div>
+                <span class="pill queue" id="calendar-status-pill">Preview</span>
+              </div>
+              <div class="button-row compact">
+                <button class="ghost-button" id="calendar-connect-button">Connect Google</button>
+                <button class="ghost-button" id="calendar-disconnect-button">Disconnect</button>
+                <button class="solid-button" id="calendar-export-button">Export ICS</button>
+                <button class="ghost-button" id="calendar-sync-button">Sync Google</button>
+              </div>
+              <p class="subcopy" id="calendar-subcopy">Toyota OS can now generate calendar-ready events from schedule blocks and appointments.</p>
+              <div class="detail-grid">
+                <div class="detail-row">
+                  <label>Connection</label>
+                  <div id="calendar-connection-status">Not connected</div>
+                </div>
+                <div class="detail-row">
+                  <label>Target Calendar</label>
+                  <div>
+                    <select id="calendar-select" class="calendar-select"></select>
+                  </div>
+                </div>
+              </div>
+              <div class="activity-list" id="calendar-list"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Calendar Result</p>
+                  <h3>Latest export or sync</h3>
+                </div>
+              </div>
+              <pre class="code-block" id="calendar-result"></pre>
+            </article>
+          </section>
+        </section>
+      </section>
+
+      <section class="screen" id="screen-adapters">
+        <section class="content-grid">
+          <section class="main-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">DriveCentric</p>
+                  <h3>Adapter preview</h3>
+                </div>
+                <span class="pill queue" id="adapter-status-pill">Planned</span>
+              </div>
+              <div class="activity-list" id="adapter-notes"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Resend Email</p>
+                  <h3>Outbound email provider</h3>
+                </div>
+                <span class="pill queue" id="email-status-pill">Needs Setup</span>
+              </div>
+              <div class="detail-grid">
+                <div class="detail-row">
+                  <label>Status</label>
+                  <div id="email-status-text">Resend is not configured.</div>
+                </div>
+                <div class="detail-row">
+                  <label>From</label>
+                  <div id="email-from-text">-</div>
+                </div>
+              </div>
+              <label class="editor-label" for="email-test-input">Test email payload</label>
+              <textarea id="email-test-input" class="adapter-textarea"></textarea>
+              <div class="button-row compact">
+                <button class="solid-button" id="email-send-button">Send test email</button>
+              </div>
+              <pre class="code-block" id="email-result"></pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Payload Preview</p>
+                  <h3>Map DriveCentric into Toyota OS</h3>
+                </div>
+              </div>
+              <label class="editor-label" for="adapter-input">DriveCentric sample payload</label>
+              <textarea id="adapter-input" class="adapter-textarea"></textarea>
+              <div class="button-row compact">
+                <button class="solid-button" id="adapter-preview-button">Preview mapping</button>
+                <button class="ghost-button" id="adapter-send-button">Send to intake</button>
+              </div>
+            </article>
+          </section>
+
+          <section class="side-column">
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Field Mapping</p>
+                  <h3>Known mapping</h3>
+                </div>
+              </div>
+              <div class="activity-list" id="adapter-mapping"></div>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Canonical Output</p>
+                  <h3>Toyota OS payload</h3>
+                </div>
+              </div>
+              <pre class="code-block" id="adapter-output"></pre>
+            </article>
+
+            <article class="surface">
+              <div class="surface-header">
+                <div>
+                  <p class="section-label">Adapter Delivery</p>
+                  <h3>DriveCentric to intake result</h3>
+                </div>
+              </div>
+              <pre class="code-block" id="adapter-delivery"></pre>
+            </article>
+          </section>
+        </section>
+      </section>
+    </main>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>

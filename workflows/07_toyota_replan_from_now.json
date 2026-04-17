@@ -1,0 +1,302 @@
+{
+  "name": "toyota_replan_from_now",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "Trigger_Replan",
+      "name": "Replan Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [-1540, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst parts = new Intl.DateTimeFormat('en-CA', {\n  timeZone: 'America/Los_Angeles',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  second: '2-digit',\n  hourCycle: 'h23'\n}).formatToParts(now).reduce((acc, part) => {\n  if (part.type !== 'literal') acc[part.type] = part.value;\n  return acc;\n}, {});\nconst currentDate = `${parts.year}-${parts.month}-${parts.day}`;\nconst currentLocalTime = `${parts.hour}:${parts.minute}:${parts.second}`;\nconst input = $json || {};\nreturn [{\n  json: {\n    ...input,\n    reason: input.reason || 'manual_replan',\n    lead_id: input.lead_id || '',\n    generate_customer_drafts: String(input.generate_customer_drafts ?? true),\n    send_jack_summary: String(input.send_jack_summary ?? true),\n    current_ts: now.toISOString(),\n    current_date: currentDate,\n    current_local_time: currentLocalTime,\n    current_local_ts: `${currentDate}T${currentLocalTime}-07:00`\n  }\n}];"
+      },
+      "id": "Set_ReplanFlags",
+      "name": "Set Replan Flags",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1280, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT l.id, l.full_name, l.phone, l.vehicle_interest, l.status, l.lead_score, l.urgency_score, l.next_action, l.next_action_at, l.appointment_at, t.id AS task_id, t.task_type, t.title AS task_title, t.description AS task_description, t.due_at, t.priority\nFROM leads l\nLEFT JOIN lead_tasks t ON l.id = t.lead_id\nWHERE l.status NOT IN ('CLOSED_WON','CLOSED_LOST','DO_NOT_CONTACT')\n  AND (t.status = 'OPEN' OR t.status IS NULL)\n  AND (t.due_at IS NULL OR t.due_at >= '{{ $items(\"Set Replan Flags\",0,0)[0].json.current_ts }}' OR l.appointment_at >= '{{ $items(\"Set Replan Flags\",0,0)[0].json.current_ts }}')\nORDER BY CASE WHEN l.status = 'APPOINTMENT_SET' THEN 1 WHEN l.status = 'NEW' THEN 2 WHEN l.status IN ('CONTACTED','QUALIFIED') THEN 3 WHEN l.status = 'STALE' THEN 4 ELSE 5 END,\n  l.lead_score DESC,\n  l.urgency_score DESC,\n  t.priority ASC,\n  t.due_at ASC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryRemainingWork",
+      "name": "Query Remaining Work",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "alwaysOutputData": true,
+      "position": [-1020, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT *\nFROM daily_schedule_blocks\nWHERE end_time > '{{ $items(\"Set Replan Flags\",0,0)[0].json.current_ts }}'\nORDER BY start_time ASC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryFutureBlocks",
+      "name": "Query Future Blocks",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "alwaysOutputData": true,
+      "position": [-760, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT aq.id, aq.lead_id, aq.message_type, aq.draft_purpose, aq.approval_status, aq.safety_check_status, aq.created_at, aq.approved_at, aq.sent_at, COALESCE(aq.edited_message_body, aq.original_message_body) AS final_message_body\nFROM approval_queue aq\nWHERE aq.approval_status IN ('PENDING','APPROVED')\n   OR aq.sent_at >= NOW() - INTERVAL '24 hours'\nORDER BY aq.created_at DESC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryQueueState",
+      "name": "Query Queue State",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "alwaysOutputData": true,
+      "position": [-500, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const remainingWork = $items('Query Remaining Work').map((i) => i.json).slice(0, 25);\nconst allFutureBlocks = $items('Query Future Blocks').map((i) => i.json);\nconst queueState = $items('Query Queue State').map((i) => i.json);\nconst flags = $items('Set Replan Flags',0,0)[0].json;\nconst currentTs = new Date(flags.current_ts);\nlet nextAvailable = new Date(flags.current_local_ts || flags.current_ts);\n\nfor (const block of allFutureBlocks) {\n  const start = block.start_time ? new Date(block.start_time) : null;\n  const end = block.end_time ? new Date(block.end_time) : null;\n  if (start && end && start <= currentTs && end > currentTs && end > nextAvailable) {\n    nextAvailable = end;\n  }\n}\n\nconst futureBlocks = allFutureBlocks\n  .filter((block) => !block.start_time || new Date(block.start_time) >= nextAvailable)\n  .slice(0, 20);\n\nconst queuedByLead = {};\nfor (const row of queueState) {\n  if (!row.lead_id) continue;\n  if (!queuedByLead[row.lead_id]) {\n    queuedByLead[row.lead_id] = { pending: 0, approved_unsent: 0, sent_recently: 0, latest_created_at: null };\n  }\n  const summary = queuedByLead[row.lead_id];\n  if (row.approval_status === 'PENDING') summary.pending += 1;\n  if (row.approval_status === 'APPROVED' && !row.sent_at) summary.approved_unsent += 1;\n  if (row.sent_at) summary.sent_recently += 1;\n  if (!summary.latest_created_at || (row.created_at && row.created_at > summary.latest_created_at)) {\n    summary.latest_created_at = row.created_at;\n  }\n}\n\nconst queueSummary = Object.entries(queuedByLead).slice(0, 25).map(([lead_id, summary]) => ({ lead_id, ...summary }));\nconst nextParts = new Intl.DateTimeFormat('en-CA', {\n  timeZone: 'America/Los_Angeles',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  second: '2-digit',\n  hourCycle: 'h23'\n}).formatToParts(nextAvailable).reduce((acc, part) => {\n  if (part.type !== 'literal') acc[part.type] = part.value;\n  return acc;\n}, {});\nconst nextAvailableIso = `${nextParts.year}-${nextParts.month}-${nextParts.day}T${nextParts.hour}:${nextParts.minute}:${nextParts.second}-07:00`;\n\nreturn [{ json: { ...flags, block_length_minutes: 30, workday_end: '18:00', next_available_time: nextAvailableIso, remaining_work: remainingWork, future_blocks: futureBlocks, queue_summary: queueSummary } }];"
+      },
+      "id": "Code_ShapeReplanInput",
+      "name": "Shape Replan Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-240, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"Rebuild only the REMAINING workday for Jack Marley Riggs from the current time forward.\\n\\nUse America/Los_Angeles local time. The local date is \" + ($json.current_date || '') + \", the local current time is \" + ($json.current_local_time || '') + \", and the next available time to start a new block is \" + ($json.next_available_time || '') + \". Do not schedule anything before next_available_time.\\n\\nLocked rules:\\n- 30-minute call blocks\\n- Priority: appointments, new leads, follow-ups, stale leads\\n- Do not overwrite completed schedule blocks\\n- Avoid creating duplicate outreach when a lead already has pending or approved-unsent queue items\\n\\nReturn ONLY a strict JSON array. Do not include markdown, commentary, analysis, or code fences.\\nReturn timestamps in local ISO format with the Pacific offset, for example 2026-04-01T13:30:00-07:00.\\n\\nRequired shape:\\n[\\n  {\\n    \\\"start_time\\\": \\\"\\\",\\n    \\\"end_time\\\": \\\"\\\",\\n    \\\"block_type\\\": \\\"\\\",\\n    \\\"title\\\": \\\"\\\",\\n    \\\"instructions\\\": \\\"\\\",\\n    \\\"lead_id\\\": \\\"\\\"\\n  }\\n]\\n\\nInput:\\n\" + JSON.stringify($json)} }}",
+        "options": {}
+      },
+      "id": "HTTP_BuildReplan",
+      "name": "Build Replan AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [20, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const shaped = $items('Shape Replan Input',0,0)[0].json;\nlet plan = [];\nlet parseError = false;\n\nfunction parseTimestamp(value) {\n  const date = new Date(value);\n  return Number.isNaN(date.getTime()) ? null : date;\n}\n\nfunction toPacificIso(date) {\n  const parts = new Intl.DateTimeFormat('en-CA', {\n    timeZone: 'America/Los_Angeles',\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit',\n    hour: '2-digit',\n    minute: '2-digit',\n    second: '2-digit',\n    hourCycle: 'h23'\n  }).formatToParts(date).reduce((acc, part) => {\n    if (part.type !== 'literal') acc[part.type] = part.value;\n    return acc;\n  }, {});\n  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}-07:00`;\n}\n\nfunction addMinutes(date, minutes) {\n  return new Date(date.getTime() + minutes * 60000);\n}\n\nfunction normalizeBlockType(row) {\n  if (row.appointment_at) return 'appointment_prep';\n  if (row.task_type === 'appointment_follow_up') return 'appointment_push';\n  if (row.task_type === 'await_reply') return 'reply_check';\n  if (row.task_type === 'manual_review') return 'manual_review';\n  if (row.status === 'NEW') return 'new_lead_follow_up';\n  if (row.status === 'STALE') return 'stale_recovery';\n  return 'follow_up_call';\n}\n\nfunction buildTitle(row, blockType) {\n  if (blockType === 'appointment_prep') return `Appointment prep: ${row.full_name || 'Customer'}`;\n  if (blockType === 'appointment_push') return `Appointment push: ${row.full_name || 'Customer'}`;\n  if (blockType === 'reply_check') return `Reply check: ${row.full_name || 'Customer'}`;\n  if (blockType === 'manual_review') return `Manual review: ${row.full_name || 'Customer'}`;\n  if (blockType === 'new_lead_follow_up') return `New lead follow-up: ${row.full_name || 'Customer'}`;\n  if (blockType === 'stale_recovery') return `Stale lead recovery: ${row.full_name || 'Customer'}`;\n  return `Follow-up call: ${row.full_name || 'Customer'}`;\n}\n\nfunction buildInstructions(row) {\n  const parts = [];\n  if (row.vehicle_interest) parts.push(`Vehicle: ${row.vehicle_interest}`);\n  if (row.next_action) parts.push(`Next action: ${row.next_action}`);\n  if (row.task_description) parts.push(`Task: ${row.task_description}`);\n  if (row.appointment_at) parts.push(`Appointment: ${row.appointment_at}`);\n  return parts.join(' | ');\n}\n\nfunction buildFallbackPlan() {\n  const queueByLead = new Map((shaped.queue_summary || []).map((row) => [row.lead_id, row]));\n  const seenLeadIds = new Set();\n  const blocks = [];\n  const blockMinutes = Number(shaped.block_length_minutes || 30);\n  let cursor = parseTimestamp(shaped.next_available_time) || parseTimestamp(shaped.current_local_ts) || parseTimestamp(shaped.current_ts) || new Date();\n  const workdayEnd = parseTimestamp(`${shaped.current_date}T${shaped.workday_end || '18:00'}:00-07:00`);\n  const remaining = Array.isArray(shaped.remaining_work) ? shaped.remaining_work : [];\n\n  const prioritized = [...remaining].sort((a, b) => {\n    const rank = (row) => {\n      if (row.appointment_at) return 0;\n      if (row.status === 'NEW') return 1;\n      if (row.status === 'APPOINTMENT_SET') return 2;\n      if (row.status === 'QUALIFIED') return 3;\n      if (row.status === 'CONTACTED') return 4;\n      if (row.status === 'STALE') return 5;\n      return 6;\n    };\n    const dueA = a.due_at || a.next_action_at || a.appointment_at || '9999-12-31';\n    const dueB = b.due_at || b.next_action_at || b.appointment_at || '9999-12-31';\n    return rank(a) - rank(b) || dueA.localeCompare(dueB) || (Number(b.lead_score || 0) - Number(a.lead_score || 0));\n  });\n\n  for (const row of prioritized) {\n    if (!cursor || !workdayEnd || cursor >= workdayEnd) break;\n    if (row.id && seenLeadIds.has(row.id)) continue;\n    const queueSummary = row.id ? queueByLead.get(row.id) : null;\n    if (queueSummary && (queueSummary.pending > 0 || queueSummary.approved_unsent > 0)) continue;\n\n    const end = addMinutes(cursor, blockMinutes);\n    blocks.push({\n      start_time: toPacificIso(cursor),\n      end_time: toPacificIso(end),\n      block_type: normalizeBlockType(row),\n      title: buildTitle(row, normalizeBlockType(row)),\n      instructions: buildInstructions(row),\n      lead_id: row.id || ''\n    });\n    if (row.id) seenLeadIds.add(row.id);\n    cursor = end;\n  }\n\n  return blocks;\n}\n\ntry {\n  const raw = $json.response || '';\n  const match = raw.match(/\\[[\\s\\S]*\\]/);\n  if (match) plan = JSON.parse(match[0]);\n  else parseError = true;\n} catch (e) {\n  parseError = true;\n}\n\nif (!Array.isArray(plan) || plan.length === 0) {\n  parseError = true;\n  plan = [];\n}\n\nconst validPlan = plan.filter((block) => block && block.start_time && block.end_time && block.title);\nif (validPlan.length > 0) {\n  return [{ json: { ...shaped, plan: validPlan, replan_parse_error: false, replan_generation_mode: 'ai' } }];\n}\n\nconst fallbackPlan = buildFallbackPlan();\nreturn [{ json: { ...shaped, plan: fallbackPlan, replan_parse_error: fallbackPlan.length === 0, replan_generation_mode: fallbackPlan.length > 0 ? 'fallback' : 'failed' } }];"
+      },
+      "id": "Code_ParseReplan",
+      "name": "Parse Replan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [280, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.replan_parse_error}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      },
+      "id": "If_ReplanParseFailed",
+      "name": "Replan Parse Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [540, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_replan_from_now',\n  'Replanner returned invalid JSON',\n  ('{' || '\"reason\":\"{{ $json.reason }}\",' || '\"execution_id\":\"{{ $execution.id }}\"' || '}')::jsonb\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogReplanError",
+      "name": "Log Replan Error",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [800, 140]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM daily_schedule_blocks\nWHERE start_time >= '{{ $json.current_ts }}';",
+        "options": {}
+      },
+      "id": "Postgres_DeleteFutureBlocks",
+      "name": "Delete Future Blocks",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [800, 380]
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $items('Parse Replan', 0, 0)[0].json;\nconst plan = parsed.plan || [];\nconst currentDate = parsed.current_date;\n\nfunction normalizeTimestamp(value) {\n  const raw = String(value || '').trim();\n  if (!raw) return null;\n  if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$/.test(raw)) return raw;\n  if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(raw)) return raw;\n  if (/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/.test(raw)) return `${raw}-07:00`;\n  if (/^\\d{2}:\\d{2}$/.test(raw)) return `${currentDate}T${raw}:00-07:00`;\n  if (/^\\d{2}:\\d{2}:\\d{2}$/.test(raw)) return `${currentDate}T${raw}-07:00`;\n  return raw;\n}\n\nreturn plan.map((block) => ({\n  json: {\n    ...block,\n    start_time: normalizeTimestamp(block.start_time),\n    end_time: normalizeTimestamp(block.end_time)\n  }\n}));"
+      },
+      "id": "Code_ExplodeBlocks",
+      "name": "Explode Blocks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1060, 380]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO daily_schedule_blocks (lead_id, block_date, start_time, end_time, block_type, title, instructions, status)\nVALUES (\n  CAST(NULLIF('{{ $json.lead_id }}','') AS uuid),\n  CAST('{{ $json.start_time }}' AS DATE),\n  '{{ $json.start_time }}',\n  '{{ $json.end_time }}',\n  '{{ $json.block_type.replace(/'/g, \"''\") }}',\n  '{{ $json.title.replace(/'/g, \"''\") }}',\n  '{{ ($json.instructions || '').replace(/'/g, \"''\") }}',\n  'PLANNED'\n);",
+        "options": {}
+      },
+      "id": "Postgres_InsertFutureBlock",
+      "name": "Insert Future Block",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1320, 380]
+    },
+    {
+      "parameters": {
+        "jsCode": "const allWork = $items('Query Remaining Work').map((i) => i.json);\nconst queueState = $items('Query Queue State').map((i) => i.json);\nconst existing = new Set(queueState.filter((q) => ['PENDING','APPROVED'].includes(q.approval_status)).map((q) => `${q.lead_id}|${q.draft_purpose}`));\nconst candidates = [];\nfor (const row of allWork) {\n  const purpose = row.status === 'APPOINTMENT_SET' ? 'same_day_reminder' : 'follow_up';\n  const key = `${row.id}|${purpose}`;\n  if (!existing.has(key) && row.id && row.phone) {\n    candidates.push({ lead_id: row.id, full_name: row.full_name, vehicle_interest: row.vehicle_interest, appointment_at: row.appointment_at, next_action: row.next_action, draft_purpose: purpose, message_type: 'sms' });\n  }\n}\nreturn candidates.slice(0, 10).map((c) => ({ json: c }));"
+      },
+      "id": "Code_IdentifyDraftCandidates",
+      "name": "Identify Draft Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1580, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$items('Set Replan Flags',0,0)[0].json.generate_customer_drafts}}",
+              "operation": "equal",
+              "value2": "true"
+            }
+          ]
+        }
+      },
+      "id": "If_GenerateReplanDrafts",
+      "name": "Generate Customer Drafts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1840, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"You are writing a Toyota follow-up or reminder for Jack Marley Riggs.\\n\\nTone rules:\\n- Very polite but relaxed\\n- Warm, concise, inviting\\n- Never pushy\\n- No emojis\\n\\nIf draft_purpose is same_day_reminder, write a same-day reminder. Otherwise write a gentle follow-up.\\n\\nCustomer: \" + ($json.full_name || '') + \"\\nVehicle: \" + ($json.vehicle_interest || '') + \"\\nAppointment: \" + ($json.appointment_at || '') + \"\\nNext action: \" + ($json.next_action || '') + \"\\nDraft purpose: \" + ($json.draft_purpose || '') + \"\\n\\nReturn ONLY the message.\"} }}",
+        "options": {}
+      },
+      "id": "HTTP_DraftReplanMessage",
+      "name": "Draft Replan Message AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2100, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "let draft = ($json.response || '').trim();\nconst lines = draft.split('\\n').filter((l) => l.trim().length > 0);\nif (lines.length > 1 && lines[0].toLowerCase().includes('here')) draft = lines.slice(1).join('\\n').trim();\nif (draft.startsWith('\"') && draft.endsWith('\"')) draft = draft.slice(1, -1);\nreturn [{ json: { ...$items('Identify Draft Candidates',0,0)[0].json, drafted_message: draft } }];"
+      },
+      "id": "Code_ExtractReplanDraft",
+      "name": "Extract Replan Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2360, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO approval_queue (\n  lead_id, source_workflow, message_type, draft_purpose, original_message_body, edited_message_body, approval_status, active_reply, safety_check_status, created_at\n) VALUES (\n  '{{ $json.lead_id }}',\n  'toyota_replan_from_now',\n  '{{ $json.message_type }}',\n  '{{ $json.draft_purpose }}',\n  '{{ $json.drafted_message.replace(/'/g, \"''\") }}',\n  NULL,\n  'PENDING',\n  false,\n  'NOT_RUN',\n  NOW()\n);",
+        "options": {}
+      },
+      "id": "Postgres_InsertReplanDraftQueue",
+      "name": "Insert Replan Draft Queue",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [2620, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const blockCount = $items('Explode Blocks').length || 0;\nconst draftCount = $items('Identify Draft Candidates').length || 0;\nconst lines = [\n  'Toyota OS replanned the remaining day.',\n  `Reason: ${$items('Set Replan Flags',0,0)[0].json.reason}`,\n  `Future blocks rebuilt: ${blockCount}`,\n  `Potential outreach candidates considered: ${draftCount}`\n];\nreturn [{ json: { summary_text: lines.join('\\n') } }];"
+      },
+      "id": "Code_BuildReplanSummary",
+      "name": "Build Jack Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2880, 380]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            {
+              "name": "delivery_target",
+              "value": "jack_summary_placeholder"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_SendReplanSummary",
+      "name": "Send Jack Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [3140, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/gCalSync042601Ax/google_calendar_sync_webhook/google-calendar-sync",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"source_workflow\":\"toyota_replan_from_now\",\"reason\":\"replan_built\",\"requested_by\":\"replanner\",\"source_execution_id\":$execution.id} }}",
+        "options": {}
+      },
+      "id": "HTTP_RouteCalendarSync",
+      "name": "Route Calendar Sync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3140, 520]
+    }
+  ],
+  "connections": {
+    "Replan Trigger": { "main": [[{ "node": "Set Replan Flags", "type": "main", "index": 0 }]] },
+    "Set Replan Flags": { "main": [[{ "node": "Query Remaining Work", "type": "main", "index": 0 }]] },
+    "Query Remaining Work": { "main": [[{ "node": "Query Future Blocks", "type": "main", "index": 0 }]] },
+    "Query Future Blocks": { "main": [[{ "node": "Query Queue State", "type": "main", "index": 0 }]] },
+    "Query Queue State": { "main": [[{ "node": "Shape Replan Input", "type": "main", "index": 0 }]] },
+    "Shape Replan Input": { "main": [[{ "node": "Build Replan AI", "type": "main", "index": 0 }]] },
+    "Build Replan AI": { "main": [[{ "node": "Parse Replan", "type": "main", "index": 0 }]] },
+    "Parse Replan": { "main": [[{ "node": "Replan Parse Failed?", "type": "main", "index": 0 }]] },
+    "Replan Parse Failed?": {
+      "main": [
+        [{ "node": "Delete Future Blocks", "type": "main", "index": 0 }],
+        [{ "node": "Log Replan Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Delete Future Blocks": { "main": [[{ "node": "Explode Blocks", "type": "main", "index": 0 }]] },
+    "Explode Blocks": { "main": [[{ "node": "Insert Future Block", "type": "main", "index": 0 }]] },
+    "Insert Future Block": { "main": [[{ "node": "Identify Draft Candidates", "type": "main", "index": 0 }]] },
+    "Identify Draft Candidates": { "main": [[{ "node": "Generate Customer Drafts?", "type": "main", "index": 0 }]] },
+    "Generate Customer Drafts?": {
+      "main": [
+        [{ "node": "Draft Replan Message AI", "type": "main", "index": 0 }],
+        [{ "node": "Build Jack Summary", "type": "main", "index": 0 }]
+      ]
+    },
+    "Draft Replan Message AI": { "main": [[{ "node": "Extract Replan Draft", "type": "main", "index": 0 }]] },
+    "Extract Replan Draft": { "main": [[{ "node": "Insert Replan Draft Queue", "type": "main", "index": 0 }]] },
+    "Insert Replan Draft Queue": { "main": [[{ "node": "Build Jack Summary", "type": "main", "index": 0 }]] },
+    "Build Jack Summary": { "main": [[{ "node": "Send Jack Summary", "type": "main", "index": 0 }, { "node": "Route Calendar Sync", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,323 @@
+{
+  "name": "crm_adapter_router",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crm-adapter-router",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "Webhook_Router",
+      "name": "crm_adapter_router_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || $json;\nconst sourceSystem = (body.source_system || '').toLowerCase();\nconst sourceHint = (body.source_hint || '').toLowerCase();\nlet route = 'generic';\nif (sourceSystem === 'manual' || sourceHint === 'manual') route = 'manual_entry';\nelse if (sourceSystem === 'email_alert') route = 'email_alert';\nelse if (sourceSystem === 'dealer_inspire') route = 'dealer_inspire_email';\nelse if (sourceSystem === 'smartpath') route = 'smartpath_signal';\nelse if (sourceSystem === 'bitesize') route = 'bitesize_handoff';\nelse if (sourceSystem === 'vinsolutions') route = 'vinsolutions_csv';\nelse if (sourceSystem === 'tekion') route = 'tekion_csv';\nreturn [{ json: { ...body, route } }];"
+      },
+      "id": "Code_IdentifyRoute",
+      "name": "Identify Route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "manual_entry"
+            }
+          ]
+        }
+      },
+      "id": "If_Manual",
+      "name": "Route Manual?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-980, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/DHxGHoegfMl4zRaM/crm_adapter_manual_entry_webhook/crm-adapter-manual-entry",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_Manual",
+      "name": "Run Manual Entry Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-720, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "email_alert"
+            }
+          ]
+        }
+      },
+      "id": "If_EmailAlert",
+      "name": "Route Email Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-720, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/aVOXGBMG9toECA99/crm_adapter_email_alert_webhook/crm-adapter-email-alert",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_EmailAlert",
+      "name": "Run Email Alert Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-460, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "dealer_inspire_email"
+            }
+          ]
+        }
+      },
+      "id": "If_DealerInspire",
+      "name": "Route Dealer Inspire?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-460, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/ASKsfC6BALS1fj1w/crm_adapter_dealer_inspire_webhook/crm-adapter-dealer-inspire",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_DealerInspire",
+      "name": "Run Dealer Inspire Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-200, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "smartpath_signal"
+            }
+          ]
+        }
+      },
+      "id": "If_SmartPath",
+      "name": "Route SmartPath?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-200, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/HIJK593ZXwNj7A5X/crm_adapter_smartpath_webhook/crm-adapter-smartpath",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_SmartPath",
+      "name": "Run SmartPath Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [60, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "bitesize_handoff"
+            }
+          ]
+        }
+      },
+      "id": "If_Bitesize",
+      "name": "Route Bitesize?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [60, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/OiopPZfYE3esQUgU/crm_adapter_bitesize_webhook/crm-adapter-bitesize",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_Bitesize",
+      "name": "Run Bitesize Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [320, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "vinsolutions_csv"
+            }
+          ]
+        }
+      },
+      "id": "If_VinSolutions",
+      "name": "Route VinSolutions?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [320, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/LBrMNSQzxJGKFKPm/crm_adapter_vinsolutions_webhook/crm-adapter-vinsolutions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_VinSolutions",
+      "name": "Run VinSolutions Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [580, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "tekion_csv"
+            }
+          ]
+        }
+      },
+      "id": "If_Tekion",
+      "name": "Route Tekion?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [580, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/zmzHapO2Y2VZR22I/crm_adapter_tekion_webhook/crm-adapter-tekion",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_Tekion",
+      "name": "Run Tekion Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/4bxAr08T4vejxCmu/crm_adapter_generic_crm_webhook/crm-adapter-generic-crm",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_Generic",
+      "name": "Run Generic Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 420]
+    }
+  ],
+  "connections": {
+    "crm_adapter_router_webhook": { "main": [[{ "node": "Identify Route", "type": "main", "index": 0 }]] },
+    "Identify Route": { "main": [[{ "node": "Route Manual?", "type": "main", "index": 0 }]] },
+    "Route Manual?": {
+      "main": [
+        [{ "node": "Route Email Alert?", "type": "main", "index": 0 }],
+        [{ "node": "Run Manual Entry Branch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route Email Alert?": {
+      "main": [
+        [{ "node": "Route Dealer Inspire?", "type": "main", "index": 0 }],
+        [{ "node": "Run Email Alert Branch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route Dealer Inspire?": {
+      "main": [
+        [{ "node": "Route SmartPath?", "type": "main", "index": 0 }],
+        [{ "node": "Run Dealer Inspire Branch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route SmartPath?": {
+      "main": [
+        [{ "node": "Route Bitesize?", "type": "main", "index": 0 }],
+        [{ "node": "Run SmartPath Branch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route Bitesize?": {
+      "main": [
+        [{ "node": "Route VinSolutions?", "type": "main", "index": 0 }],
+        [{ "node": "Run Bitesize Branch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route VinSolutions?": {
+      "main": [
+        [{ "node": "Route Tekion?", "type": "main", "index": 0 }],
+        [{ "node": "Run VinSolutions Branch", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route Tekion?": {
+      "main": [
+        [{ "node": "Run Generic Branch", "type": "main", "index": 0 }],
+        [{ "node": "Run Tekion Branch", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

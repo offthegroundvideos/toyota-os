@@ -1,0 +1,294 @@
+{
+  "name": "toyota_daily_command_os",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "Schedule_DailyTrigger",
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1320, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());\nconst byType = Object.fromEntries(parts.filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]));\nreturn [{ json: { plan_date: `${byType.year}-${byType.month}-${byType.day}`, generate_customer_drafts: 'true', send_jack_summary: 'true' } }];"
+      },
+      "id": "Set_PlannerFlags",
+      "name": "Set Planner Flags",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1060, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT l.id, l.full_name, l.phone, l.vehicle_interest, l.status, l.lead_score, l.urgency_score, l.next_action, l.next_action_at, l.appointment_at, t.id AS task_id, t.task_type, t.title AS task_title, t.description AS task_description, t.due_at, t.priority\nFROM leads l\nLEFT JOIN lead_tasks t ON l.id = t.lead_id\nWHERE l.status NOT IN ('CLOSED_WON','CLOSED_LOST','DO_NOT_CONTACT')\n  AND (t.status = 'OPEN' OR t.status IS NULL)\nORDER BY CASE WHEN l.status = 'APPOINTMENT_SET' THEN 1 WHEN l.status = 'NEW' THEN 2 WHEN l.status IN ('CONTACTED','QUALIFIED') THEN 3 WHEN l.status = 'STALE' THEN 4 ELSE 5 END,\n  l.lead_score DESC,\n  l.urgency_score DESC,\n  t.priority ASC,\n  t.due_at ASC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryOpenWork",
+      "name": "Query Open Work",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-800, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((i) => i.json);\nreturn [{ json: { plan_date: $items('Set Planner Flags',0,0)[0].json.plan_date, generate_customer_drafts: $items('Set Planner Flags',0,0)[0].json.generate_customer_drafts, send_jack_summary: $items('Set Planner Flags',0,0)[0].json.send_jack_summary, block_length_minutes: 30, workday_start: '09:00', workday_end: '18:00', rows } }];"
+      },
+      "id": "Code_ShapePlannerInput",
+      "name": "Shape Planner Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-540, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"Build a workday plan for Jack Marley Riggs from 9:00 AM to 6:00 PM.\\n\\nLocked rules:\\n- 30-minute call blocks\\n- Priority: appointments, new leads, follow-ups, stale leads\\n- Keep the day practical for real dealership work\\n\\nReturn STRICT JSON array:\\n[\\n  {\\n    \\\"start_time\\\": \\\"\\\",\\n    \\\"end_time\\\": \\\"\\\",\\n    \\\"block_type\\\": \\\"\\\",\\n    \\\"title\\\": \\\"\\\",\\n    \\\"instructions\\\": \\\"\\\",\\n    \\\"lead_id\\\": \\\"\\\"\\n  }\\n]\\n\\nInput:\\n\" + JSON.stringify($json)} }}",
+        "options": {}
+      },
+      "id": "HTTP_BuildDailyPlan",
+      "name": "Build Daily Plan AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-280, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "let plan = []; let parseError = false;\ntry { const raw = $json.response || ''; const match = raw.match(/\\[[\\s\\S]*\\]/); if (match) plan = JSON.parse(match[0]); else parseError = true; } catch (e) { parseError = true; }\nif (!Array.isArray(plan) || plan.length === 0) { parseError = true; plan = []; }\nreturn [{ json: { ...$items('Shape Planner Input',0,0)[0].json, plan, plan_parse_error: parseError } }];"
+      },
+      "id": "Code_ParseDailyPlan",
+      "name": "Parse Daily Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-20, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.plan_parse_error}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      },
+      "id": "If_PlanParseFailed",
+      "name": "Plan Parse Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [240, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_daily_command_os',\n  'Daily planner returned invalid JSON',\n  ('{' || '\"plan_date\":\"{{ $json.plan_date }}\",' || '\"execution_id\":\"{{ $execution.id }}\"' || '}')::jsonb\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogPlanError",
+      "name": "Log Plan Error",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [500, 140]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM daily_schedule_blocks\nWHERE block_date = '{{ $json.plan_date }}'\n  AND start_time >= NOW();",
+        "options": {}
+      },
+      "id": "Postgres_ClearBlocks",
+      "name": "Clear Existing Blocks",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [500, 380]
+    },
+    {
+      "parameters": {
+        "jsCode": "const planner = $items('Parse Daily Plan', 0, 0)[0].json;\nconst plan = planner.plan || [];\nconst planDate = planner.plan_date;\n\nfunction escapeSql(value) {\n  return String(value || '').replace(/'/g, \"''\");\n}\n\nfunction normalizeTime(value) {\n  const raw = String(value || '').trim();\n  if (!raw) return null;\n  const match = raw.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/);\n  if (!match) return null;\n  const hours = match[1].padStart(2, '0');\n  const minutes = match[2];\n  const seconds = (match[3] || '00').padStart(2, '0');\n  return `${hours}:${minutes}:${seconds}`;\n}\n\nconst inserts = plan.map((block) => {\n  const title = escapeSql(block.title);\n  const blockType = escapeSql(block.block_type);\n  const instructions = escapeSql(block.instructions);\n  const leadId = block.lead_id ? `'${escapeSql(block.lead_id)}'` : 'NULL';\n  const startTime = normalizeTime(block.start_time);\n  const endTime = normalizeTime(block.end_time);\n\n  if (!startTime || !endTime) {\n    return `INSERT INTO workflow_errors (workflow_name, payload, error_message) VALUES ('toyota_daily_command_os', '${escapeSql(JSON.stringify(block))}'::jsonb, 'Invalid planner block time format for schedule insertion');`;\n  }\n\n  return `INSERT INTO daily_schedule_blocks (lead_id, block_date, start_time, end_time, block_type, title, instructions, status) VALUES (${leadId}, '${planDate}', timezone('America/Los_Angeles', '${planDate} ${startTime}'::timestamp), timezone('America/Los_Angeles', '${planDate} ${endTime}'::timestamp), '${blockType}', '${title}', '${instructions}', 'PLANNED');`;\n}).join('\\n');\n\nreturn [{ json: { ...planner, insert_schedule_sql: inserts || 'SELECT 1;' } }];"
+      },
+      "id": "Code_BuildScheduleInserts",
+      "name": "Build Schedule Inserts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 380]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{$json.insert_schedule_sql}}",
+        "options": {}
+      },
+      "id": "Postgres_InsertBlocks",
+      "name": "Insert Schedule Blocks",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1020, 380]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT l.id, l.full_name, l.phone, l.vehicle_interest, l.status, l.appointment_at, l.next_action, l.next_action_at\nFROM leads l\nWHERE l.status IN ('APPOINTMENT_SET','CONTACTED','QUALIFIED')\n  AND l.status NOT IN ('DO_NOT_CONTACT')\n  AND ((l.appointment_at IS NOT NULL AND l.appointment_at::date = '{{ $items(\"Parse Daily Plan\", 0, 0)[0].json.plan_date }}'::date)\n    OR (l.next_action_at IS NOT NULL AND l.next_action_at::date = '{{ $items(\"Parse Daily Plan\", 0, 0)[0].json.plan_date }}'::date))\n  AND NOT EXISTS (\n    SELECT 1\n    FROM approval_queue aq\n    WHERE aq.lead_id = l.id\n      AND aq.draft_purpose IN ('same_day_reminder','follow_up')\n      AND (\n        aq.approval_status IN ('PENDING','APPROVED')\n        OR aq.sent_at >= NOW() - INTERVAL '24 hours'\n      )\n  );",
+        "options": {}
+      },
+      "id": "Postgres_FindDraftCandidates",
+      "name": "Find Draft Candidates",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1280, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$items('Set Planner Flags',0,0)[0].json.generate_customer_drafts}}",
+              "operation": "equal",
+              "value2": "true"
+            }
+          ]
+        }
+      },
+      "id": "If_GenerateDrafts",
+      "name": "Generate Customer Drafts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1540, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"You are writing a Toyota follow-up or reminder for Jack Marley Riggs.\\n\\nTone rules:\\n- Very polite but relaxed\\n- Warm, concise, inviting\\n- Never pushy\\n- No emojis\\n\\nIf there is an appointment today, write a same-day reminder. Otherwise write a follow-up tied to the next action.\\n\\nCustomer: \" + ($json.full_name || '') + \"\\nVehicle: \" + ($json.vehicle_interest || '') + \"\\nStatus: \" + ($json.status || '') + \"\\nAppointment: \" + ($json.appointment_at || '') + \"\\nNext action: \" + ($json.next_action || '') + \"\\n\\nReturn ONLY the message.\"} }}",
+        "options": {}
+      },
+      "id": "HTTP_DraftPlannerMessage",
+      "name": "Draft Planner Messages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1800, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "let draft = ($json.response || '').trim();\nconst lines = draft.split('\\n').filter((l) => l.trim().length > 0);\nif (lines.length > 1 && lines[0].toLowerCase().includes('here')) draft = lines.slice(1).join('\\n').trim();\nif (draft.startsWith('\"') && draft.endsWith('\"')) draft = draft.slice(1, -1);\nconst candidate = $items('Find Draft Candidates', 0, $itemIndex)[0].json;\nconst draftPurpose = candidate.appointment_at ? 'same_day_reminder' : 'follow_up';\nreturn [{ json: { ...candidate, drafted_message: draft, draft_purpose: draftPurpose } }];"
+      },
+      "id": "Code_ExtractPlannerDraft",
+      "name": "Extract Planner Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2060, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO approval_queue (\n  lead_id, source_workflow, source_execution_id, message_type, draft_purpose, original_message_body, approval_status, reviewer_name, active_reply, safety_check_status\n) VALUES (\n  '{{ $json.id }}',\n  'toyota_daily_command_os',\n  '{{ $execution.id }}',\n  'sms',\n  '{{ $json.draft_purpose }}',\n  '{{ $json.drafted_message.replace(/'/g, \"''\") }}',\n  'PENDING',\n  'Jack',\n  FALSE,\n  'NOT_RUN'\n)\nRETURNING id AS approval_queue_id;",
+        "options": {}
+      },
+      "id": "Postgres_QueuePlannerDraft",
+      "name": "Queue Planner Draft",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [2320, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, outcome, workflow_run_id)\nVALUES (\n  '{{ $items(\"Extract Planner Draft\", 0, $itemIndex)[0].json.id }}',\n  'planner_draft_queued',\n  'sms',\n  'outbound',\n  'Approval queue row {{ $json.approval_queue_id }} created by daily planner.',\n  'queued_for_review',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogPlannerQueue",
+      "name": "Log Planner Queue Creation",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [2580, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const plan = $items('Parse Daily Plan',0,0)[0].json.plan || [];\nconst draftCount = $items('Find Draft Candidates').length || 0;\nconst lines = [\n  'Toyota OS daily plan ready.',\n  `Blocks planned: ${plan.length}`,\n  `Customer draft candidates found: ${draftCount}`,\n  'Workday: 9:00 AM to 6:00 PM',\n  'Default call block length: 30 minutes'\n];\nreturn [{ json: { summary_text: lines.join('\\n') } }];"
+      },
+      "id": "Code_BuildSummary",
+      "name": "Build Jack Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2840, 380]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            { "name": "delivery_target", "value": "jack_summary_placeholder" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_SendSummary",
+      "name": "Send Jack Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [3100, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/gCalSync042601Ax/google_calendar_sync_webhook/google-calendar-sync",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"source_workflow\":\"toyota_daily_command_os\",\"reason\":\"daily_plan_built\",\"requested_by\":\"planner\",\"source_execution_id\":$execution.id} }}",
+        "options": {}
+      },
+      "id": "HTTP_RouteCalendarSync",
+      "name": "Route Calendar Sync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3100, 520]
+    }
+  ],
+  "connections": {
+    "Daily Trigger": { "main": [[{ "node": "Set Planner Flags", "type": "main", "index": 0 }]] },
+    "Set Planner Flags": { "main": [[{ "node": "Query Open Work", "type": "main", "index": 0 }]] },
+    "Query Open Work": { "main": [[{ "node": "Shape Planner Input", "type": "main", "index": 0 }]] },
+    "Shape Planner Input": { "main": [[{ "node": "Build Daily Plan AI", "type": "main", "index": 0 }]] },
+    "Build Daily Plan AI": { "main": [[{ "node": "Parse Daily Plan", "type": "main", "index": 0 }]] },
+    "Parse Daily Plan": { "main": [[{ "node": "Plan Parse Failed?", "type": "main", "index": 0 }]] },
+    "Plan Parse Failed?": {
+      "main": [
+        [{ "node": "Clear Existing Blocks", "type": "main", "index": 0 }],
+        [{ "node": "Log Plan Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Clear Existing Blocks": { "main": [[{ "node": "Build Schedule Inserts", "type": "main", "index": 0 }]] },
+    "Build Schedule Inserts": { "main": [[{ "node": "Insert Schedule Blocks", "type": "main", "index": 0 }]] },
+    "Insert Schedule Blocks": { "main": [[{ "node": "Find Draft Candidates", "type": "main", "index": 0 }]] },
+    "Find Draft Candidates": { "main": [[{ "node": "Generate Customer Drafts?", "type": "main", "index": 0 }]] },
+    "Generate Customer Drafts?": {
+      "main": [
+        [{ "node": "Build Jack Summary", "type": "main", "index": 0 }],
+        [{ "node": "Draft Planner Messages", "type": "main", "index": 0 }]
+      ]
+    },
+    "Draft Planner Messages": { "main": [[{ "node": "Extract Planner Draft", "type": "main", "index": 0 }]] },
+    "Extract Planner Draft": { "main": [[{ "node": "Queue Planner Draft", "type": "main", "index": 0 }]] },
+    "Queue Planner Draft": { "main": [[{ "node": "Log Planner Queue Creation", "type": "main", "index": 0 }]] },
+    "Log Planner Queue Creation": { "main": [[{ "node": "Build Jack Summary", "type": "main", "index": 0 }]] },
+    "Build Jack Summary": { "main": [[{ "node": "Send Jack Summary", "type": "main", "index": 0 }, { "node": "Route Calendar Sync", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

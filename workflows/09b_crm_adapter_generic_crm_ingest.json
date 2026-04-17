@@ -1,0 +1,67 @@
+{
+  "name": "crm_adapter_generic_crm_ingest",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crm-adapter-generic-crm",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "Trigger_GenericCRM",
+      "name": "crm_adapter_generic_crm_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-780, 260]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            { "name": "source_system", "value": "={{ $json.source_system || 'generic_crm' }}" },
+            { "name": "source_record_id", "value": "={{ $json.source_record_id || '' }}" },
+            { "name": "full_name", "value": "={{ $json.full_name || $json.name || '' }}" },
+            { "name": "phone", "value": "={{ $json.phone || $json.mobile || '' }}" },
+            { "name": "email", "value": "={{ $json.email || '' }}" },
+            { "name": "vehicle_interest", "value": "={{ $json.vehicle_interest || $json.vehicle || '' }}" },
+            { "name": "lead_stage", "value": "={{ $json.lead_stage || '' }}" },
+            { "name": "appointment_status", "value": "={{ $json.appointment_status || '' }}" },
+            { "name": "last_activity_at", "value": "={{ $json.last_activity_at || '' }}" },
+            { "name": "notes_raw", "value": "={{ $json.notes_raw || $json.notes || '' }}" },
+            { "name": "assigned_to", "value": "Jack" },
+            { "name": "raw_payload", "value": "={{ JSON.stringify($json) }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_GenericNormalized",
+      "name": "Build Generic Normalized",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-520, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/k8qW6kaAZSCEurCx/new_lead_webhook/new-lead",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_ToIntake",
+      "name": "Generic To Intake",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-260, 260]
+    }
+  ],
+  "connections": {
+    "crm_adapter_generic_crm_webhook": { "main": [[{ "node": "Build Generic Normalized", "type": "main", "index": 0 }]] },
+    "Build Generic Normalized": { "main": [[{ "node": "Generic To Intake", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

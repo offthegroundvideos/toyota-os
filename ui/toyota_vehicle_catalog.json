@@ -1,0 +1,169 @@
+{
+  "source_notes": {
+    "catalog_basis": "Curated from official Toyota model pages and brochures for current Toyota model years.",
+    "pricing_note": "Base MSRP values are reference starting points only and exclude taxes, fees, dealer-installed options, and lender-specific finance terms.",
+    "finance_note": "Payment scenarios are estimates, not lender quotes. Confirm APR, rebates, taxes, and fees before quoting a customer."
+  },
+  "credit_tiers": [
+    {
+      "band": "EXCELLENT",
+      "label": "Excellent (720+)",
+      "score_min": 720,
+      "score_max": 850,
+      "default_apr": 5.9
+    },
+    {
+      "band": "GOOD",
+      "label": "Good (680-719)",
+      "score_min": 680,
+      "score_max": 719,
+      "default_apr": 7.9
+    },
+    {
+      "band": "FAIR",
+      "label": "Fair (620-679)",
+      "score_min": 620,
+      "score_max": 679,
+      "default_apr": 11.9
+    },
+    {
+      "band": "CHALLENGED",
+      "label": "Credit Build (<620)",
+      "score_min": 300,
+      "score_max": 619,
+      "default_apr": 17.9
+    }
+  ],
+  "models": [
+    {
+      "model": "Camry",
+      "display_name": "Toyota Camry",
+      "year_default": 2026,
+      "body_style": "Sedan",
+      "powertrains": ["Hybrid", "AWD Available"],
+      "base_msrp": 29100,
+      "aliases": ["camry", "camry hybrid"],
+      "selling_points": [
+        "All-hybrid lineup gives you efficiency without giving up everyday punch.",
+        "Available all-wheel drive is a strong reassurance point for buyers who want confidence in wet weather.",
+        "Camry blends a midsize back seat, known reliability, and premium-feeling tech better than many price neighbors."
+      ],
+      "feature_highlights": [
+        "Up to 51 combined MPG",
+        "Up to 232 net combined horsepower",
+        "Available electronic on-demand AWD",
+        "Available JBL premium audio",
+        "Toyota Safety Sense 3.0"
+      ],
+      "buyer_fit": [
+        "commuters who want fuel savings",
+        "families wanting sedan comfort without SUV pricing",
+        "buyers moving up from Corolla who still want efficiency"
+      ],
+      "trim_notes": {
+        "LE": "Best value and efficiency story for payment-sensitive buyers.",
+        "SE": "Sharper look for buyers who want a sportier entry point.",
+        "XLE": "Comfort and upscale feel for buyers focused on daily luxury.",
+        "XSE": "Sportiest style and premium feel for image-focused buyers."
+      }
+    },
+    {
+      "model": "Corolla",
+      "display_name": "Toyota Corolla",
+      "year_default": 2026,
+      "body_style": "Compact Sedan",
+      "powertrains": ["Gas", "Hybrid"],
+      "base_msrp": 22925,
+      "aliases": ["corolla", "corolla hybrid"],
+      "selling_points": [
+        "Corolla is an easy reliability and low-cost-of-ownership conversation.",
+        "It works well when the customer wants something simple, efficient, and affordable to live with.",
+        "Hybrid availability helps bridge a low-payment conversation into a fuel-savings story."
+      ],
+      "feature_highlights": [
+        "Gas or hybrid powertrains",
+        "Up to 50 combined MPG",
+        "Available 12.3-inch digital gauge cluster",
+        "Toyota Safety Sense 3.0",
+        "Compact footprint with practical daily usability"
+      ],
+      "buyer_fit": [
+        "budget-focused commuters",
+        "first-time buyers",
+        "buyers trying to keep payment and fuel costs down"
+      ],
+      "trim_notes": {
+        "LE": "Good daily-driver value story and easy monthly-payment conversation.",
+        "SE": "Best for buyers who want a more athletic look.",
+        "XSE": "Premium small-car feel with stronger design and tech appeal.",
+        "HYBRID LE": "Best low-payment plus low-fuel-cost combination.",
+        "HYBRID XLE": "For buyers who want efficiency without giving up comfort."
+      }
+    },
+    {
+      "model": "RAV4",
+      "display_name": "Toyota RAV4",
+      "year_default": 2025,
+      "body_style": "Compact SUV",
+      "powertrains": ["Gas", "Hybrid", "AWD Available"],
+      "base_msrp": 29550,
+      "aliases": ["rav4", "rav 4", "rav4 hybrid"],
+      "selling_points": [
+        "RAV4 is the safe recommendation when the customer wants utility, reliability, and resale confidence.",
+        "Cargo room and ground clearance make it easy to position as a practical family and lifestyle SUV.",
+        "Available AWD and hybrid options give you different ways to solve the same buyer problem."
+      ],
+      "feature_highlights": [
+        "203-hp 4-cylinder gas model",
+        "Up to 69.8 cubic feet of cargo capacity",
+        "Up to 8.6 inches of ground clearance",
+        "Available Dynamic Torque Vectoring AWD",
+        "Toyota Safety Sense 2.5"
+      ],
+      "buyer_fit": [
+        "young families",
+        "buyers replacing older SUVs",
+        "customers who want space without moving into a larger vehicle"
+      ],
+      "trim_notes": {
+        "LE": "Straightforward utility and value story.",
+        "XLE": "Good balance of comfort, features, and affordability.",
+        "XLE PREMIUM": "Best mid-pack story for style and comfort.",
+        "LIMITED": "For buyers who want the nicest RAV4 experience.",
+        "HYBRID": "Stronger fuel-savings story without giving up SUV utility."
+      }
+    },
+    {
+      "model": "Tacoma",
+      "display_name": "Toyota Tacoma",
+      "year_default": 2025,
+      "body_style": "Pickup",
+      "powertrains": ["Gas", "i-FORCE MAX Hybrid Available"],
+      "base_msrp": 31590,
+      "aliases": ["tacoma", "taco", "tacoma hybrid"],
+      "selling_points": [
+        "Tacoma sells well when the buyer wants capability, image, and long-term durability.",
+        "The new powertrain story is stronger now because you can talk torque, towing confidence, and modern tech together.",
+        "Toyota truck loyalty and resale confidence are real talking points here."
+      ],
+      "feature_highlights": [
+        "Available i-FORCE MAX hybrid powertrain",
+        "Up to 326 horsepower and 465 lb-ft of torque",
+        "Available 8-speed automatic or 6-speed manual",
+        "Toyota Safety Sense 3.0",
+        "Truck-focused tech and accessory readiness"
+      ],
+      "buyer_fit": [
+        "truck buyers who still want daily-driver refinement",
+        "outdoor lifestyle customers",
+        "buyers drawn to capability and resale strength"
+      ],
+      "trim_notes": {
+        "SR5": "Good everyday truck balance for broad buyer appeal.",
+        "TRD SPORT": "Best for buyers who want sporty looks and street presence.",
+        "TRD OFF-ROAD": "Use for buyers talking trails, camping, or rugged use.",
+        "LIMITED": "Best premium Tacoma conversation."
+      }
+    }
+  ]
+}

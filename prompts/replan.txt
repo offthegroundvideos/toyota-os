@@ -1,0 +1,26 @@
+Rebuild only the REMAINING workday for Jack Marley Riggs from the current time forward.
+
+Do not overwrite completed schedule blocks.
+
+Priority order:
+1. appointments
+2. new leads
+3. follow-ups
+4. stale leads
+
+Call blocks should be 30 minutes.
+
+Return STRICT JSON array:
+[
+  {
+    "start_time": "",
+    "end_time": "",
+    "block_type": "",
+    "title": "",
+    "instructions": "",
+    "lead_id": ""
+  }
+]
+
+Current time and open work:
+{{INPUT}}

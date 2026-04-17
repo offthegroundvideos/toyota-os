@@ -1,0 +1,203 @@
+{
+  "name": "google_calendar_sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 9-18 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "Schedule_CalendarSync",
+      "name": "Calendar Sync Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1320, 160]
+    },
+    {
+      "parameters": {},
+      "id": "Trigger_CalendarSync",
+      "name": "Calendar Sync Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [-1320, 320]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "google-calendar-sync",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "Webhook_CalendarSync",
+      "name": "google_calendar_sync_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1320, 480]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            { "name": "trigger_source", "value": "schedule" },
+            { "name": "source_workflow", "value": "google_calendar_sync" },
+            { "name": "reason", "value": "scheduled_calendar_sync" },
+            { "name": "requested_by", "value": "n8n_schedule" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_ScheduledContext",
+      "name": "Set Scheduled Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-1060, 160]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            { "name": "trigger_source", "value": "execute_trigger" },
+            { "name": "source_workflow", "value": "google_calendar_sync" },
+            { "name": "reason", "value": "manual_calendar_sync" },
+            { "name": "requested_by", "value": "n8n_manual" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_ManualContext",
+      "name": "Set Manual Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-1060, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = ($json.body && typeof $json.body === 'object') ? $json.body : $json;\nreturn [{\n  json: {\n    trigger_source: 'webhook',\n    source_workflow: body.source_workflow || 'google_calendar_sync',\n    reason: body.reason || 'webhook_calendar_sync',\n    requested_by: body.requested_by || 'webhook',\n    source_execution_id: body.source_execution_id || '',\n    raw_payload: JSON.stringify(body || {})\n  }\n}];"
+      },
+      "id": "Code_WebhookContext",
+      "name": "Extract Webhook Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1060, 480]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8020/api/calendar/google-status",
+        "options": {}
+      },
+      "id": "HTTP_GetGoogleStatus",
+      "name": "Get Google Calendar Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-780, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const candidates = ['Set Scheduled Context', 'Set Manual Context', 'Extract Webhook Context'];\nlet context = {};\nfor (const name of candidates) {\n  try {\n    const items = $items(name, 0, 0);\n    if (items && items.length) {\n      context = items[0].json || {};\n      break;\n    }\n  } catch (error) {\n    // Ignore branches that did not execute on this run.\n  }\n}\nconst status = $json || {};\nreturn [{ json: {\n  ...context,\n  google_status: status,\n  calendar_ready: Boolean(status.configured) && Boolean(status.connected)\n} }];"
+      },
+      "id": "Code_NormalizeStatus",
+      "name": "Normalize Calendar Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-500, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.calendar_ready}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      },
+      "id": "If_CalendarReady",
+      "name": "Google Calendar Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-220, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8020/api/calendar/google-sync",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"source_workflow\": $items('Normalize Calendar Status',0,0)[0].json.source_workflow || 'google_calendar_sync', \"reason\": $items('Normalize Calendar Status',0,0)[0].json.reason || 'calendar_sync', \"requested_by\": $items('Normalize Calendar Status',0,0)[0].json.requested_by || 'n8n'} }}",
+        "options": {}
+      },
+      "id": "HTTP_SyncGoogleCalendar",
+      "name": "Sync Google Calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [40, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $items('Normalize Calendar Status', 0, 0)[0].json;\nconst message = result.google_status?.message || 'Google Calendar is not connected.';\nreturn [{ json: { ...result, calendar_sync_status: 'skipped', summary_text: `Toyota OS skipped Google Calendar sync. ${message}` } }];"
+      },
+      "id": "Code_BuildSkipResult",
+      "name": "Build Skip Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [40, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const context = $items('Normalize Calendar Status', 0, 0)[0].json;\nconst sync = $json || {};\nconst synced = sync.synced_count ?? 0;\nconst deleted = sync.deleted_count ?? 0;\nconst calendarName = sync.calendar_summary || context.google_status?.calendar_summary || 'Google Calendar';\nconst summary = `Toyota OS synced ${synced} calendar event(s) to ${calendarName}${deleted ? ` and removed ${deleted} stale event(s)` : ''}.`;\nreturn [{ json: { ...context, calendar_sync_status: 'synced', sync_result: sync, summary_text: summary } }];"
+      },
+      "id": "Code_BuildSyncResult",
+      "name": "Build Sync Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [320, 240]
+    }
+  ],
+  "connections": {
+    "Calendar Sync Schedule": {
+      "main": [[{ "node": "Set Scheduled Context", "type": "main", "index": 0 }]]
+    },
+    "Calendar Sync Trigger": {
+      "main": [[{ "node": "Set Manual Context", "type": "main", "index": 0 }]]
+    },
+    "google_calendar_sync_webhook": {
+      "main": [[{ "node": "Extract Webhook Context", "type": "main", "index": 0 }]]
+    },
+    "Set Scheduled Context": {
+      "main": [[{ "node": "Get Google Calendar Status", "type": "main", "index": 0 }]]
+    },
+    "Set Manual Context": {
+      "main": [[{ "node": "Get Google Calendar Status", "type": "main", "index": 0 }]]
+    },
+    "Extract Webhook Context": {
+      "main": [[{ "node": "Get Google Calendar Status", "type": "main", "index": 0 }]]
+    },
+    "Get Google Calendar Status": {
+      "main": [[{ "node": "Normalize Calendar Status", "type": "main", "index": 0 }]]
+    },
+    "Normalize Calendar Status": {
+      "main": [[{ "node": "Google Calendar Ready?", "type": "main", "index": 0 }]]
+    },
+    "Google Calendar Ready?": {
+      "main": [
+        [{ "node": "Build Skip Result", "type": "main", "index": 0 }],
+        [{ "node": "Sync Google Calendar", "type": "main", "index": 0 }]
+      ]
+    },
+    "Sync Google Calendar": {
+      "main": [[{ "node": "Build Sync Result", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

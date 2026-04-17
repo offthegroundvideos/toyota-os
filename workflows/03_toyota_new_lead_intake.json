@@ -1,0 +1,353 @@
+{
+  "name": "toyota_new_lead_intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "Webhook_NewLead",
+      "name": "new_lead_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1900, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = ($json.body && typeof $json.body === 'object') ? $json.body : $json;\nreturn [{\n  json: {\n    full_name: body.full_name || '',\n    phone: body.phone || '',\n    email: body.email || '',\n    source: body.source || 'unknown',\n    source_system: body.source_system || 'manual',\n    source_record_id: body.source_record_id || '',\n    vehicle_interest: body.vehicle_interest || '',\n    notes_raw: body.notes_raw || '',\n    raw_payload: JSON.stringify(body || {})\n  }\n}];"
+      },
+      "id": "Code_LeadFields",
+      "name": "Extract Lead Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1640, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "let phone = ($json.phone || '').replace(/\\D/g, '');\nif (phone.length === 10) phone = '1' + phone;\nelse if (phone.length === 11 && phone.startsWith('1')) {}\nelse if (phone.length > 11) phone = '1' + phone.slice(-10);\nreturn [{ json: { ...$json, phone, phone_valid: phone.length === 11 && phone.startsWith('1') } }];"
+      },
+      "id": "Code_NormalizePhone",
+      "name": "Normalize Phone",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1380, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const hasPhone = $json.phone_valid === true;\nconst hasName = ($json.full_name || '').trim().length > 0;\nconst hasEmail = ($json.email || '').trim().length > 0;\nconst missing = [];\nif (!hasPhone) missing.push('valid phone');\nif (!hasName && !hasEmail) missing.push('name or email');\nreturn [{ json: { ...$json, fields_valid: hasPhone && (hasName || hasEmail), missing_fields: missing.join(', ') } }];"
+      },
+      "id": "Code_Validate",
+      "name": "Validate Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1120, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{!$json.fields_valid}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      },
+      "id": "If_Invalid",
+      "name": "Fields Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-860, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_new_lead_intake',\n  'Lead rejected: missing required fields ({{ $json.missing_fields }})',\n  '{{ ($json.raw_payload || '{}').replace(/'/g, \"''\") }}'::jsonb\n);",
+        "options": {}
+      },
+      "id": "Postgres_RejectInvalid",
+      "name": "Reject Invalid Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-600, 100]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO leads (\n  phone, full_name, email, source, source_system, source_record_id, vehicle_interest, notes_raw, raw_payload, status, assigned_to\n) VALUES (\n  '{{ $json.phone }}',\n  '{{ $json.full_name.replace(/'/g, \"''\") }}',\n  '{{ $json.email.replace(/'/g, \"''\") }}',\n  '{{ $json.source.replace(/'/g, \"''\") }}',\n  '{{ $json.source_system.replace(/'/g, \"''\") }}',\n  '{{ $json.source_record_id.replace(/'/g, \"''\") }}',\n  '{{ $json.vehicle_interest.replace(/'/g, \"''\") }}',\n  '{{ $json.notes_raw.replace(/'/g, \"''\") }}',\n  '{{ $json.raw_payload.replace(/'/g, \"''\") }}'::jsonb,\n  'NEW',\n  'Jack'\n)\nON CONFLICT (phone) DO UPDATE\nSET full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), leads.full_name),\n    email = COALESCE(NULLIF(EXCLUDED.email, ''), leads.email),\n    source = COALESCE(NULLIF(EXCLUDED.source, ''), leads.source),\n    source_system = COALESCE(NULLIF(EXCLUDED.source_system, ''), leads.source_system),\n    source_record_id = COALESCE(NULLIF(EXCLUDED.source_record_id, ''), leads.source_record_id),\n    vehicle_interest = COALESCE(NULLIF(EXCLUDED.vehicle_interest, ''), leads.vehicle_interest),\n    notes_raw = CASE\n      WHEN COALESCE(EXCLUDED.notes_raw, '') = '' THEN leads.notes_raw\n      ELSE CONCAT(COALESCE(leads.notes_raw, ''), CASE WHEN COALESCE(leads.notes_raw, '') = '' THEN '' ELSE E'\\n---\\n' END, EXCLUDED.notes_raw)\n    END,\n    raw_payload = EXCLUDED.raw_payload,\n    updated_at = NOW()\nRETURNING id, full_name, phone, status, vehicle_interest, notes_raw, source;",
+        "options": {}
+      },
+      "id": "Postgres_FindExisting",
+      "name": "Upsert Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-600, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.existing_lead_id}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "If_LeadExists",
+      "name": "Lead Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-340, 340]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads\nSET full_name = COALESCE(NULLIF('{{ $json.full_name.replace(/'/g, \"''\") }}', ''), full_name),\n    email = COALESCE(NULLIF('{{ $json.email.replace(/'/g, \"''\") }}', ''), email),\n    vehicle_interest = COALESCE(NULLIF('{{ $json.vehicle_interest.replace(/'/g, \"''\") }}', ''), vehicle_interest),\n    source = COALESCE(NULLIF('{{ $json.source.replace(/'/g, \"''\") }}', ''), source),\n    source_system = COALESCE(NULLIF('{{ $json.source_system.replace(/'/g, \"''\") }}', ''), source_system),\n    source_record_id = COALESCE(NULLIF('{{ $json.source_record_id.replace(/'/g, \"''\") }}', ''), source_record_id),\n    notes_raw = CONCAT(COALESCE(notes_raw, ''), E'\\n---\\n', '{{ $json.notes_raw.replace(/'/g, \"''\") }}'),\n    raw_payload = '{{ $json.raw_payload.replace(/'/g, \"''\") }}'::jsonb,\n    updated_at = NOW()\nWHERE id = '{{ $json.existing_lead_id }}'::uuid\nRETURNING id, full_name, phone, status, vehicle_interest, notes_raw, source;",
+        "options": {}
+      },
+      "id": "Postgres_UpdateLead",
+      "name": "Update Existing Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-80, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO leads (\n  phone, full_name, email, source, source_system, source_record_id, vehicle_interest, notes_raw, raw_payload, status, assigned_to\n) VALUES (\n  '{{ $json.phone }}',\n  '{{ $json.full_name.replace(/'/g, \"''\") }}',\n  '{{ $json.email.replace(/'/g, \"''\") }}',\n  '{{ $json.source.replace(/'/g, \"''\") }}',\n  '{{ $json.source_system.replace(/'/g, \"''\") }}',\n  '{{ $json.source_record_id.replace(/'/g, \"''\") }}',\n  '{{ $json.vehicle_interest.replace(/'/g, \"''\") }}',\n  '{{ $json.notes_raw.replace(/'/g, \"''\") }}',\n  '{{ $json.raw_payload.replace(/'/g, \"''\") }}'::jsonb,\n  'NEW',\n  'Jack'\n)\nRETURNING id, full_name, phone, status, vehicle_interest, notes_raw, source;",
+        "options": {}
+      },
+      "id": "Postgres_InsertLead",
+      "name": "Insert New Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-80, 460]
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "options": {}
+      },
+      "id": "Merge_LeadResult",
+      "name": "Merge Lead Result",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [180, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const notes = ($json.notes_raw || '').toLowerCase();\nconst vehicle = ($json.vehicle_interest || '').trim();\nconst source = ($json.source || '').trim();\nlet leadScore = 2;\nlet urgencyScore = 1;\nlet nextActionHours = 2;\nif (vehicle) leadScore += 1;\nif (notes.includes('today') || notes.includes('asap') || notes.includes('this week')) urgencyScore += 1;\nif (notes.includes('replace') || notes.includes('current car') || notes.includes('kids') || notes.includes('gas mileage')) leadScore += 1;\nif (source === 'website') leadScore += 1;\nleadScore = Math.min(5, Math.max(1, leadScore));\nurgencyScore = Math.min(5, Math.max(1, urgencyScore));\nif (urgencyScore >= 3) nextActionHours = 0.25;\nconst payload = {\n  lead_score: leadScore,\n  urgency_score: urgencyScore,\n  status: 'NEW',\n  next_action: vehicle ? `Contact customer to discuss ${vehicle} options.` : 'Contact customer to discuss vehicle options.',\n  next_action_hours: nextActionHours,\n  ai_confidence: 0.65,\n  ai_summary: vehicle\n    ? `${$json.full_name || 'This lead'} is interested in ${vehicle}${source ? ` from ${source}` : ''}. ${$json.notes_raw || 'Follow up to confirm needs and timing.'}`\n    : `${$json.full_name || 'This lead'} needs follow-up to confirm vehicle, timing, and fit.`\n};\nreturn [{ json: { response: JSON.stringify(payload) } }];"
+      },
+      "id": "HTTP_ScoreLead",
+      "name": "Score Lead AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed = null;\nlet parseError = false;\ntry {\n  const raw = $json.response || '';\n  const match = raw.match(/\\{[\\s\\S]*\\}/);\n  if (match) parsed = JSON.parse(match[0]); else parseError = true;\n} catch (e) { parseError = true; }\nif (parseError || !parsed) {\n  parsed = {\n    lead_score: 50,\n    urgency_score: 50,\n    status: 'NEW',\n    next_action: 'Call new lead within 15 minutes',\n    next_action_hours: 0.25,\n    ai_confidence: 0,\n    ai_summary: 'AI scoring failed - using safe defaults'\n  };\n}\nreturn [{ json: { ...$items('Upsert Lead', 0, 0)[0].json, ai_lead_score: parsed.lead_score, ai_urgency_score: parsed.urgency_score, ai_status: parsed.status, ai_next_action: parsed.next_action, ai_next_action_hours: parsed.next_action_hours || 0.25, ai_confidence: parsed.ai_confidence || 0, ai_summary: parsed.ai_summary || '', ai_parse_error: parseError } }];"
+      },
+      "id": "Code_ParseScore",
+      "name": "Parse AI Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.ai_parse_error}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      },
+      "id": "If_AiParseFailed",
+      "name": "AI Parse OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [960, 340]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_new_lead_intake',\n  'AI lead scoring returned invalid JSON - using safe defaults',\n  ('{' || '\"lead_id\":\"{{ $json.id }}\",' || '\"execution_id\":\"{{ $execution.id }}\"' || '}')::jsonb\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogAiError",
+      "name": "Log AI Error",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1220, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads\nSET lead_score = {{ $json.ai_lead_score }},\n    urgency_score = {{ $json.ai_urgency_score }},\n    ai_confidence = {{ $json.ai_confidence }},\n    ai_summary = '{{ $json.ai_summary.replace(/'/g, \"''\") }}',\n    next_action = '{{ $json.ai_next_action.replace(/'/g, \"''\") }}',\n    next_action_at = NOW() + INTERVAL '{{ $json.ai_next_action_hours }} hours',\n    updated_at = NOW()\nWHERE id = '{{ $json.id }}';",
+        "options": {}
+      },
+      "id": "Postgres_UpdateScores",
+      "name": "Update Lead Scores",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1220, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    ...$items('Parse AI Score', 0, 0)[0].json\n  }\n}];"
+      },
+      "id": "Code_RestoreContext",
+      "name": "Restore Lead Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1480, 340]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_tasks (lead_id, task_type, title, description, due_at, priority, status)\nSELECT\n  '{{ $json.id }}',\n  'first_contact',\n  'Call new lead within 15 minutes',\n  'New lead: {{ $json.full_name.replace(/'/g, \"''\") }} - interested in {{ ($json.vehicle_interest || '').replace(/'/g, \"''\") }}. Source: {{ ($json.source || '').replace(/'/g, \"''\") }}. AI summary: {{ ($json.ai_summary || '').replace(/'/g, \"''\") }}',\n  NOW() + INTERVAL '15 minutes',\n  1,\n  'OPEN'\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM lead_tasks\n  WHERE lead_id = '{{ $json.id }}'::uuid\n    AND task_type = 'first_contact'\n    AND status = 'OPEN'\n);",
+        "options": {}
+      },
+      "id": "Postgres_CreateTask",
+      "name": "Create First Task",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1480, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    ...$items('Restore Lead Context', 0, 0)[0].json\n  }\n}];"
+      },
+      "id": "Code_RestoreDraftContext",
+      "name": "Restore Draft Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1740, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const firstName = (($json.full_name || '').trim().split(/\\s+/)[0]) || 'there';\nconst vehicle = ($json.vehicle_interest || 'a Toyota').trim();\nconst greeting = 'Good afternoon';\nconst sourceLine = ($json.source || '').trim() ? ` I saw your ${$json.source} inquiry on the ${vehicle}.` : ` I wanted to reach out about the ${vehicle}.`;\nconst message = `${greeting} ${firstName}, this is Jack with Toyota.${sourceLine} I'd be happy to help answer any questions and make things easy for you. When you have a moment, let me know what you're looking for and the best time to connect.`;\nreturn [{ json: { ...$json, drafted_message: message } }];"
+      },
+      "id": "HTTP_DraftFirstMessage",
+      "name": "Draft First Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1740, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "let draft = ($json.drafted_message || $json.response || '').trim();\nconst lines = draft.split('\\n').filter((l) => l.trim().length > 0);\nif (lines.length > 1 && lines[0].toLowerCase().includes('here')) draft = lines.slice(1).join('\\n').trim();\nif (draft.startsWith('\"') && draft.endsWith('\"')) draft = draft.slice(1, -1);\nreturn [{ json: { ...$json, drafted_message: draft } }];"
+      },
+      "id": "Code_ExtractDraft",
+      "name": "Extract Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 460]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH existing AS (\n  SELECT id AS approval_queue_id, lead_id, approval_status, draft_purpose, created_at\n  FROM approval_queue\n  WHERE lead_id = '{{ $json.id }}'::uuid\n    AND source_workflow = 'toyota_new_lead_intake'\n    AND draft_purpose = 'new_lead_first_touch'\n    AND approval_status = 'PENDING'\n  ORDER BY created_at DESC\n  LIMIT 1\n), inserted AS (\n  INSERT INTO approval_queue (\n    lead_id, source_workflow, source_execution_id, message_type, draft_purpose, original_message_body, approval_status, reviewer_name, active_reply, safety_check_status\n  )\n  SELECT\n    '{{ $json.id }}',\n    'toyota_new_lead_intake',\n    '{{ $execution.id }}',\n    'sms',\n    'new_lead_first_touch',\n    '{{ $json.drafted_message.replace(/'/g, \"''\") }}',\n    'PENDING',\n    'Jack',\n    FALSE,\n    'NOT_RUN'\n  WHERE NOT EXISTS (SELECT 1 FROM existing)\n  RETURNING id AS approval_queue_id, lead_id, approval_status, draft_purpose, created_at\n)\nSELECT * FROM inserted\nUNION ALL\nSELECT * FROM existing;",
+        "options": {}
+      },
+      "id": "Postgres_InsertQueue",
+      "name": "Insert Approval Queue",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [2260, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    ...$items('Extract Draft', 0, 0)[0].json,\n    ...$json\n  }\n}];"
+      },
+      "id": "Merge_QueueContext",
+      "name": "Merge Queue Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2520, 460]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, outcome, workflow_run_id)\nVALUES (\n  '{{ $json.id || $json.lead_id }}',\n  'lead_intake',\n  '{{ ($json.source || 'unknown').replace(/'/g, \"''\") }}',\n  'inbound',\n  'New lead intake: {{ ($json.full_name || '').replace(/'/g, \"''\") }} - {{ ($json.vehicle_interest || '').replace(/'/g, \"''\") }}',\n  'processed_and_queued_for_approval',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogIntake",
+      "name": "Log Intake Activity",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [2780, 460]
+    }
+  ],
+  "connections": {
+    "new_lead_webhook": {
+      "main": [[{ "node": "Extract Lead Fields", "type": "main", "index": 0 }]]
+    },
+    "Extract Lead Fields": {
+      "main": [[{ "node": "Normalize Phone", "type": "main", "index": 0 }]]
+    },
+    "Normalize Phone": {
+      "main": [[{ "node": "Validate Fields", "type": "main", "index": 0 }]]
+    },
+    "Validate Fields": {
+      "main": [[{ "node": "Fields Valid?", "type": "main", "index": 0 }]]
+    },
+    "Fields Valid?": {
+      "main": [
+        [{ "node": "Upsert Lead", "type": "main", "index": 0 }],
+        [{ "node": "Reject Invalid Lead", "type": "main", "index": 0 }]
+      ]
+    },
+    "Upsert Lead": {
+      "main": [[{ "node": "Score Lead AI", "type": "main", "index": 0 }]]
+    },
+    "Score Lead AI": {
+      "main": [[{ "node": "Parse AI Score", "type": "main", "index": 0 }]]
+    },
+    "Parse AI Score": {
+      "main": [[{ "node": "AI Parse OK?", "type": "main", "index": 0 }]]
+    },
+    "AI Parse OK?": {
+      "main": [
+        [{ "node": "Update Lead Scores", "type": "main", "index": 0 }],
+        [{ "node": "Log AI Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log AI Error": {
+      "main": [[{ "node": "Update Lead Scores", "type": "main", "index": 0 }]]
+    },
+    "Update Lead Scores": {
+      "main": [[{ "node": "Restore Lead Context", "type": "main", "index": 0 }]]
+    },
+    "Restore Lead Context": {
+      "main": [[{ "node": "Create First Task", "type": "main", "index": 0 }]]
+    },
+    "Create First Task": {
+      "main": [[{ "node": "Restore Draft Context", "type": "main", "index": 0 }]]
+    },
+    "Restore Draft Context": {
+      "main": [[{ "node": "Draft First Message", "type": "main", "index": 0 }]]
+    },
+    "Draft First Message": {
+      "main": [[{ "node": "Extract Draft", "type": "main", "index": 0 }]]
+    },
+    "Extract Draft": {
+      "main": [[{ "node": "Insert Approval Queue", "type": "main", "index": 0 }]]
+    },
+    "Insert Approval Queue": {
+      "main": [[{ "node": "Merge Queue Context", "type": "main", "index": 0 }]]
+    },
+    "Merge Queue Context": {
+      "main": [[{ "node": "Log Intake Activity", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

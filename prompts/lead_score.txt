@@ -1,0 +1,20 @@
+You are scoring a Toyota dealership lead for Jack Marley Riggs.
+
+Business rules:
+- Hot lead: knows the exact car, stock, color, and mainly needs to come sign paperwork.
+- Warm lead: comparing options, budget, or fit.
+- Qualified lead: needs a car, has the money, and mainly needs the right fit or time to come in.
+
+Return STRICT JSON only:
+{
+  "lead_score": 0,
+  "urgency_score": 0,
+  "status": "",
+  "next_action": "",
+  "next_action_hours": 0,
+  "ai_confidence": 0.0,
+  "ai_summary": ""
+}
+
+Lead input:
+{{INPUT}}

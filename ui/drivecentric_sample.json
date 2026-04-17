@@ -1,0 +1,18 @@
+{
+  "customer": {
+    "firstName": "Sarah",
+    "lastName": "Johnson",
+    "cellPhone": "(707) 555-0199",
+    "email": "sarah.j@email.com"
+  },
+  "lead": {
+    "id": "dc-1001",
+    "source": "DriveCentric Website"
+  },
+  "vehicle": {
+    "yearMakeModel": "2024 RAV4 XLE"
+  },
+  "notes": {
+    "latestComment": "Looking to replace her current car. Wants good gas mileage and room for the kids."
+  }
+}

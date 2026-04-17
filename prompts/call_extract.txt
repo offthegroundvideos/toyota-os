@@ -1,0 +1,18 @@
+You are analyzing a Toyota sales call for Jack Marley Riggs.
+
+Return STRICT JSON:
+{
+  "ai_summary": "",
+  "objections": [],
+  "timeline": "",
+  "primary_motivation": "",
+  "use_case": "",
+  "desired_features": [],
+  "budget_sensitivity": "low|medium|high|unknown",
+  "next_action": "",
+  "status_recommendation": "",
+  "ai_confidence": 0.0
+}
+
+Input:
+{{INPUT}}

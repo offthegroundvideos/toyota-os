@@ -1,0 +1,217 @@
+{
+  "name": "toyota_message_safety_control",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "message-safety-control",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "Webhook_SafetyControl",
+      "name": "message_safety_control_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1040, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = ($json.body && typeof $json.body === 'object') ? $json.body : $json;\nreturn [{ json: { approval_queue_id: body.approval_queue_id || '' } }];"
+      },
+      "id": "Code_ExtractWebhookQueueId",
+      "name": "Extract Webhook Queue Id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-780, 240]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  req.requested_queue_id AS approval_queue_id,\n  q.id AS queue_row_id,\n  q.lead_id,\n  q.source_workflow,\n  q.source_execution_id,\n  q.message_type,\n  q.draft_purpose,\n  q.approval_status,\n  q.active_reply,\n  q.scheduled_send_after,\n  q.safety_check_status,\n  COALESCE(q.edited_message_body, q.original_message_body) AS final_message_body,\n  q.original_message_body,\n  q.edited_message_body,\n  q.review_notes,\n  q.message_hash,\n  q.sent_at,\n  q.blocked_at,\n  l.full_name,\n  l.phone,\n  l.email,\n  l.status,\n  l.do_not_contact,\n  l.contact_opt_in,\n  l.last_outbound_at,\n  l.last_message_hash\nFROM (SELECT '{{ $json.approval_queue_id }}'::uuid AS requested_queue_id) req\nLEFT JOIN approval_queue q ON q.id = req.requested_queue_id\nLEFT JOIN leads l ON l.id = q.lead_id\nLIMIT 1;",
+        "options": {}
+      },
+      "id": "Postgres_FetchContext",
+      "name": "Fetch Queue Context",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": {
+        "postgres": {
+          "id": "toyota_os_postgres_cred",
+          "name": "Toyota OS Postgres"
+        }
+      },
+      "typeVersion": 2.4,
+      "position": [-520, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $json;\nconst response = { approval_queue_id: item.approval_queue_id || '' };\nif (!item.queue_row_id) {\n  return [{ json: { ...item, route: 'log_error', status: 'error', error: 'approval_queue_not_found', response } }];\n}\nif (item.approval_status !== 'APPROVED') {\n  return [{ json: { ...item, route: 'respond', status: 'skipped', reason: 'queue_not_approved', response: { ...response, status: 'skipped', reason: 'queue_not_approved' } } }];\n}\nif (item.sent_at) {\n  return [{ json: { ...item, route: 'respond', status: 'already_sent', response: { ...response, status: 'already_sent' } } }];\n}\nconst now = new Date();\nif (item.scheduled_send_after) {\n  const scheduled = new Date(item.scheduled_send_after);\n  if (now < scheduled) {\n    return [{ json: { ...item, route: 'blocked', status: 'blocked', block_reason: 'scheduled_send_too_early', block_detail: `Scheduled send gate: do not send before ${scheduled.toISOString()}`, response: { ...response, status: 'blocked', reason: `scheduled_send_too_early: Scheduled send gate: do not send before ${scheduled.toISOString()}` } } }];\n  }\n}\nif (item.do_not_contact) {\n  return [{ json: { ...item, route: 'blocked', status: 'blocked', block_reason: 'do_not_contact', response: { ...response, status: 'blocked', reason: 'do_not_contact' } } }];\n}\nif (item.contact_opt_in === false) {\n  return [{ json: { ...item, route: 'blocked', status: 'blocked', block_reason: 'opted_out', response: { ...response, status: 'blocked', reason: 'opted_out' } } }];\n}\nconst leadId = item.lead_id || '';\nconst queueId = item.approval_queue_id || '';\nconst body = item.final_message_body || '';\nconst bucket = new Date().toISOString().slice(0, 13);\nconst input = `${leadId}|${queueId}|${body}|${bucket}`;\nlet hash = 2166136261;\nfor (let i = 0; i < input.length; i += 1) {\n  hash ^= input.charCodeAt(i);\n  hash = Math.imul(hash, 16777619);\n}\nconst messageHash = `fnv1a_${(hash >>> 0).toString(16)}`;\nif (item.last_message_hash && item.last_message_hash === messageHash) {\n  return [{ json: { ...item, route: 'blocked', status: 'blocked', message_hash: messageHash, block_reason: 'duplicate_hash', response: { ...response, status: 'blocked', reason: 'duplicate_hash' } } }];\n}\nif (item.last_outbound_at) {\n  const lastOutbound = new Date(item.last_outbound_at);\n  const deltaMinutes = (now - lastOutbound) / (1000 * 60);\n  const activeReply = item.active_reply === true || item.active_reply === 'true';\n  if (activeReply && deltaMinutes < 20) {\n    const detail = `Active reply cooldown: only ${Math.round(deltaMinutes)} minutes since last outbound (need 20)`;\n    return [{ json: { ...item, route: 'blocked', status: 'blocked', message_hash: messageHash, block_reason: 'cooldown_violation', block_detail: detail, response: { ...response, status: 'blocked', reason: `cooldown_violation: ${detail}` } } }];\n  }\n  if (!activeReply && deltaMinutes < 24 * 60) {\n    const detail = `Follow-up cooldown: only ${Math.round(deltaMinutes / 60)} hours since last outbound (need 24)`;\n    return [{ json: { ...item, route: 'blocked', status: 'blocked', message_hash: messageHash, block_reason: 'cooldown_violation', block_detail: detail, response: { ...response, status: 'blocked', reason: `cooldown_violation: ${detail}` } } }];\n  }\n}\nreturn [{ json: { ...item, route: 'send', status: 'ready', message_hash: messageHash, response } }];"
+      },
+      "id": "Code_EvaluateSafety",
+      "name": "Evaluate Safety",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-240, 240]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "log_error"
+            }
+          ]
+        }
+      },
+      "id": "If_LogError",
+      "name": "Log Missing Queue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [20, 240]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_message_safety_control',\n  'Approval queue row not found',\n  ('{' || '\"approval_queue_id\":\"{{ $json.approval_queue_id || \"\" }}\",' || '\"execution_id\":\"{{ $execution.id }}\"' || '}')::jsonb\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogMissingQueue",
+      "name": "Log Missing Queue Error",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": {
+        "postgres": {
+          "id": "toyota_os_postgres_cred",
+          "name": "Toyota OS Postgres"
+        }
+      },
+      "typeVersion": 2.4,
+      "position": [280, 120]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "send"
+            }
+          ]
+        }
+      },
+      "id": "If_Send",
+      "name": "Dispatch Message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [280, 360]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8020/api/internal/dispatch-approved",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { approval_queue_id: $json.approval_queue_id } }}",
+        "options": {}
+      },
+      "id": "HTTP_DispatchApproved",
+      "name": "Dispatch Approved Message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [560, 280]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.route}}",
+              "operation": "equal",
+              "value2": "blocked"
+            }
+          ]
+        }
+      },
+      "id": "If_Blocked",
+      "name": "Blocked Outcome?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [560, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE approval_queue\nSET safety_check_status = 'BLOCKED',\n    blocked_at = NOW(),\n    safety_block_reason = '{{ ($json.block_reason + ($json.block_detail ? \": \" + $json.block_detail : \"\")).replace(/'/g, \"''\") }}',\n    updated_at = NOW()\nWHERE id = '{{ $json.approval_queue_id }}';\n\nINSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_message_safety_control',\n  'Message blocked',\n  ('{' || '\"approval_queue_id\":\"{{ $json.approval_queue_id }}\",' || '\"lead_id\":\"{{ $json.lead_id }}\",' || '\"reason\":\"{{ $json.block_reason }}\",' || '\"execution_id\":\"{{ $execution.id }}\"' || '}')::jsonb\n);\n\nINSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, outcome, workflow_run_id)\nVALUES (\n  '{{ $json.lead_id }}',\n  'message_blocked',\n  '{{ $json.message_type }}',\n  'outbound',\n  '{{ $json.final_message_body.replace(/'/g, \"''\") }}',\n  '{{ ((\"blocked_by_safety: \" + $json.block_reason) + ($json.block_detail ? \": \" + $json.block_detail : \"\")).replace(/'/g, \"''\") }}',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_UpdateBlocked",
+      "name": "Update Queue Blocked",
+      "type": "n8n-nodes-base.postgres",
+      "credentials": {
+        "postgres": {
+          "id": "toyota_os_postgres_cred",
+          "name": "Toyota OS Postgres"
+        }
+      },
+      "typeVersion": 2.4,
+      "position": [820, 440]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response || $json }}",
+        "options": {}
+      },
+      "id": "Respond_SafetyControl",
+      "name": "Respond Safety Control",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1080, 300]
+    }
+  ],
+  "connections": {
+    "message_safety_control_webhook": {
+      "main": [[{ "node": "Extract Webhook Queue Id", "type": "main", "index": 0 }]]
+    },
+    "Extract Webhook Queue Id": {
+      "main": [[{ "node": "Fetch Queue Context", "type": "main", "index": 0 }]]
+    },
+    "Fetch Queue Context": {
+      "main": [[{ "node": "Evaluate Safety", "type": "main", "index": 0 }]]
+    },
+    "Evaluate Safety": {
+      "main": [[{ "node": "Log Missing Queue?", "type": "main", "index": 0 }]]
+    },
+    "Log Missing Queue?": {
+      "main": [
+        [{ "node": "Dispatch Approved Message", "type": "main", "index": 0 }],
+        [{ "node": "Log Missing Queue Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log Missing Queue Error": {
+      "main": [[{ "node": "Respond Safety Control", "type": "main", "index": 0 }]]
+    },
+    "Dispatch Message?": {
+      "main": [
+        [{ "node": "Blocked Outcome?", "type": "main", "index": 0 }],
+        [{ "node": "Dispatch Approved Message", "type": "main", "index": 0 }]
+      ]
+    },
+    "Dispatch Approved Message": {
+      "main": [[{ "node": "Respond Safety Control", "type": "main", "index": 0 }]]
+    },
+    "Blocked Outcome?": {
+      "main": [
+        [{ "node": "Respond Safety Control", "type": "main", "index": 0 }],
+        [{ "node": "Update Queue Blocked", "type": "main", "index": 0 }]
+      ]
+    },
+    "Update Queue Blocked": {
+      "main": [[{ "node": "Respond Safety Control", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

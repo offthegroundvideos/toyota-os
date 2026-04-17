@@ -1,0 +1,160 @@
+{
+  "name": "toyota_mission_control_sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "Schedule_MissionControl",
+      "name": "Mission Control Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1280, 260]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            { "name": "sync_today", "value": "true" },
+            { "name": "sync_leads", "value": "true" },
+            { "name": "sync_approval_inbox", "value": "true" },
+            { "name": "sync_errors", "value": "true" },
+            { "name": "clear_before_write", "value": "true" },
+            { "name": "sync_ts", "value": "={{ $now.toISO() }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_SyncFlags",
+      "name": "Set Sync Flags",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-1020, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT dsb.id, dsb.lead_id, dsb.start_time, dsb.end_time, dsb.block_type, dsb.title, dsb.instructions, dsb.status, l.full_name, l.vehicle_interest, l.status AS lead_status\nFROM daily_schedule_blocks dsb\nLEFT JOIN leads l ON dsb.lead_id = l.id\nWHERE CAST(dsb.start_time AS DATE) = CURRENT_DATE\nORDER BY dsb.start_time ASC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryTodayBlocks",
+      "name": "Query Today Blocks",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-760, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, full_name, phone, vehicle_interest, status, lead_score, urgency_score, next_action, next_action_at, appointment_at, updated_at\nFROM leads\nWHERE status NOT IN ('CLOSED_WON','CLOSED_LOST')\nORDER BY CASE WHEN status = 'APPOINTMENT_SET' THEN 1 WHEN status = 'NEW' THEN 2 WHEN status IN ('CONTACTED','QUALIFIED') THEN 3 WHEN status = 'STALE' THEN 4 ELSE 5 END,\n  urgency_score DESC,\n  updated_at DESC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryActiveLeads",
+      "name": "Query Active Leads",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-500, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, lead_id, full_name, phone, vehicle_interest, source_workflow, message_type, draft_purpose, approval_status, active_reply, created_at, scheduled_send_after, proposed_send_body, original_message_body, edited_message_body, review_notes\nFROM approval_queue_pending_v1\nORDER BY created_at ASC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryApprovalInbox",
+      "name": "Query Approval Inbox",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-240, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, workflow_name, error_message, payload, created_at\nFROM workflow_errors\nORDER BY created_at DESC\nLIMIT 100;",
+        "options": {}
+      },
+      "id": "Postgres_QueryErrors",
+      "name": "Query Errors",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [20, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT t.id, t.lead_id, t.task_type, t.title, t.description, t.due_at, t.priority, t.status, l.full_name, l.vehicle_interest, l.status AS lead_status\nFROM lead_tasks t\nLEFT JOIN leads l ON t.lead_id = l.id\nWHERE t.status = 'OPEN'\nORDER BY t.priority ASC, t.due_at ASC;",
+        "options": {}
+      },
+      "id": "Postgres_QueryOpenTasks",
+      "name": "Query Open Tasks",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [280, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const todayBlocks = $items('Query Today Blocks').map((i) => i.json);\nconst leads = $items('Query Active Leads').map((i) => i.json);\nconst approvalInbox = $items('Query Approval Inbox').map((i) => i.json);\nconst errors = $items('Query Errors').map((i) => i.json);\nconst tasks = $items('Query Open Tasks').map((i) => i.json);\nconst top5Actions = tasks.slice(0, 5);\nreturn [{ json: { synced_at: $items('Set Sync Flags',0,0)[0].json.sync_ts, today_blocks: todayBlocks, active_leads: leads, approval_inbox: approvalInbox, errors, open_tasks: tasks, top_5_actions: top5Actions } }];"
+      },
+      "id": "Code_BuildSnapshot",
+      "name": "Build Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [540, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const snap = $json;\nconst lines = [\n  `Mission Control synced at ${snap.synced_at}.`,\n  `Today blocks: ${snap.today_blocks.length}`,\n  `Active leads: ${snap.active_leads.length}`,\n  `Approval inbox: ${snap.approval_inbox.length}`,\n  `Open tasks: ${snap.open_tasks.length}`,\n  `Recent errors: ${snap.errors.length}`\n];\nreturn [{ json: { ...snap, summary_text: lines.join('\\n') } }];"
+      },
+      "id": "Code_BuildSummary",
+      "name": "Build Jack Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [800, 260]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            {
+              "name": "notion_sync_status",
+              "value": "snapshot_placeholder"
+            },
+            {
+              "name": "jack_summary_delivery",
+              "value": "internal_placeholder"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_OutputPlaceholders",
+      "name": "Send Jack Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1060, 260]
+    }
+  ],
+  "connections": {
+    "Mission Control Trigger": { "main": [[{ "node": "Set Sync Flags", "type": "main", "index": 0 }]] },
+    "Set Sync Flags": { "main": [[{ "node": "Query Today Blocks", "type": "main", "index": 0 }]] },
+    "Query Today Blocks": { "main": [[{ "node": "Query Active Leads", "type": "main", "index": 0 }]] },
+    "Query Active Leads": { "main": [[{ "node": "Query Approval Inbox", "type": "main", "index": 0 }]] },
+    "Query Approval Inbox": { "main": [[{ "node": "Query Errors", "type": "main", "index": 0 }]] },
+    "Query Errors": { "main": [[{ "node": "Query Open Tasks", "type": "main", "index": 0 }]] },
+    "Query Open Tasks": { "main": [[{ "node": "Build Snapshot", "type": "main", "index": 0 }]] },
+    "Build Snapshot": { "main": [[{ "node": "Build Jack Summary", "type": "main", "index": 0 }]] },
+    "Build Jack Summary": { "main": [[{ "node": "Send Jack Summary", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

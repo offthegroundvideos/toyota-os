@@ -1,0 +1,50 @@
+{
+  "name": "crm_adapter_smartpath_signal_ingest",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crm-adapter-smartpath",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "Trigger_SmartPath",
+      "name": "crm_adapter_smartpath_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-960, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || $json;\nconst customer = body.customer || body.contact || {};\nconst vehicle = body.vehicle || body.inventory || {};\nconst event = body.event || body.signal || {};\nconst firstName = customer.first_name || customer.firstName || body.first_name || '';\nconst lastName = customer.last_name || customer.lastName || body.last_name || '';\nconst fullName = body.full_name || `${firstName} ${lastName}`.trim();\nconst notes = [\n  'SmartPath signal',\n  `Signal type: ${event.type || body.event_type || 'unknown'}`,\n  event.summary || body.summary || '',\n  body.notes || ''\n].filter(Boolean).join('\\n\\n');\nreturn [{ json: {\n  source_system: 'smartpath',\n  source_record_id: body.signal_id || body.event_id || body.source_record_id || '',\n  full_name: fullName,\n  phone: customer.phone || customer.mobile || body.phone || '',\n  email: customer.email || body.email || '',\n  vehicle_interest: vehicle.year_make_model || vehicle.name || body.vehicle_interest || '',\n  lead_stage: body.lead_stage || event.stage || '',\n  appointment_status: body.appointment_status || '',\n  last_activity_at: event.occurred_at || body.occurred_at || body.last_activity_at || '',\n  notes_raw: notes,\n  assigned_to: body.assigned_to || 'Jack',\n  raw_payload: JSON.stringify(body)\n} }];"
+      },
+      "id": "Code_ParseSmartPath",
+      "name": "Parse SmartPath Signal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-700, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/k8qW6kaAZSCEurCx/new_lead_webhook/new-lead",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_ToIntake",
+      "name": "SmartPath To Intake",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-440, 260]
+    }
+  ],
+  "connections": {
+    "crm_adapter_smartpath_webhook": { "main": [[{ "node": "Parse SmartPath Signal", "type": "main", "index": 0 }]] },
+    "Parse SmartPath Signal": { "main": [[{ "node": "SmartPath To Intake", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,324 @@
+{
+  "name": "toyota_call_capture_ai_assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "call-capture",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "Webhook_CallCapture",
+      "name": "call_capture_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1320, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = ($json.body && typeof $json.body === 'object') ? $json.body : $json;\nreturn [{ json: {\n  lead_id: source.lead_id || '',\n  phone: source.phone || '',\n  transcript: source.transcript || '',\n  recap: source.recap || '',\n  consent_recording_status: source.consent_recording_status || 'UNKNOWN',\n  channel: source.channel || 'phone_call',\n  draft_followup: String(source.draft_followup ?? true)\n} }];"
+      },
+      "id": "Set_CallInput",
+      "name": "Set Call Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1060, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH incoming AS (\n  SELECT\n    NULLIF('{{ $json.lead_id || '' }}', '')::uuid AS requested_lead_id,\n    CASE\n      WHEN length(regexp_replace('{{ $json.phone || '' }}', '\\\\D', '', 'g')) = 10 THEN '1' || regexp_replace('{{ $json.phone || '' }}', '\\\\D', '', 'g')\n      WHEN length(regexp_replace('{{ $json.phone || '' }}', '\\\\D', '', 'g')) = 11\n           AND left(regexp_replace('{{ $json.phone || '' }}', '\\\\D', '', 'g'), 1) = '1'\n        THEN regexp_replace('{{ $json.phone || '' }}', '\\\\D', '', 'g')\n      ELSE ''\n    END AS normalized_phone\n)\nSELECT l.id, l.full_name, COALESCE(l.phone, incoming.normalized_phone) AS phone, l.status, l.vehicle_interest, l.primary_motivation, l.use_case, l.desired_features, l.budget_sensitivity, l.timeline, l.ai_summary\nFROM incoming\nLEFT JOIN LATERAL (\n  SELECT id, full_name, phone, status, vehicle_interest, primary_motivation, use_case, desired_features, budget_sensitivity, timeline, ai_summary\n  FROM leads\n  WHERE id = incoming.requested_lead_id\n     OR (phone = incoming.normalized_phone AND incoming.normalized_phone <> '')\n  LIMIT 1\n) l ON TRUE;",
+        "options": {}
+      },
+      "id": "Postgres_FindLead",
+      "name": "Find Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-540, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.id}}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "If_LeadMissing",
+      "name": "Lead Missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-280, 260]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_call_capture_ai_assistant',\n  'Lead not found for call capture',\n  ('{' || '\"lead_id\":\"{{ $json.lead_id || \"\" }}\",' || '\"phone\":\"{{ $json.phone || \"\" }}\",' || '\"execution_id\":\"{{ $execution.id }}\"' || '}')::jsonb\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogMissingLead",
+      "name": "Log Missing Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-20, 140]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 404,
+        "responseBody": "={{ ({ status: 'error', reason: 'lead_not_found' }) }}",
+        "options": {}
+      },
+      "id": "Respond_LeadMissing",
+      "name": "Respond Missing Lead",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [240, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "const consent = ($items('Set Call Input',0,0)[0].json.consent_recording_status || 'UNKNOWN').toUpperCase();\nconst transcript = ($items('Set Call Input',0,0)[0].json.transcript || '').trim();\nconst recap = ($items('Set Call Input',0,0)[0].json.recap || '').trim();\nlet analysis_input = '';\nlet analysis_mode = '';\nif (consent === 'YES' && transcript) { analysis_input = transcript; analysis_mode = 'transcript'; }\nelse if (recap) { analysis_input = recap; analysis_mode = 'manual_recap'; }\nelse if (transcript) { analysis_input = transcript; analysis_mode = 'transcript_without_confirmed_consent'; }\nelse { analysis_mode = 'missing_input'; }\nreturn [{ json: { ...$json, consent_recording_status: consent, channel: $items('Set Call Input',0,0)[0].json.channel, draft_followup: $items('Set Call Input',0,0)[0].json.draft_followup, transcript, recap, analysis_input, analysis_mode } }];"
+      },
+      "id": "Code_ChoosePath",
+      "name": "Choose Analysis Path",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-20, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.analysis_mode}}",
+              "operation": "equal",
+              "value2": "missing_input"
+            }
+          ]
+        }
+      },
+      "id": "If_MissingInput",
+      "name": "Missing Analysis Input?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [240, 380]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_errors (workflow_name, error_message, payload)\nVALUES (\n  'toyota_call_capture_ai_assistant',\n  'No transcript or recap provided',\n  ('{' || '\"lead_id\":\"{{ $json.id }}\",' || '\"execution_id\":\"{{ $execution.id }}\"' || '}')::jsonb\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogMissingInput",
+      "name": "Reject Empty Capture",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [500, 260]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 400,
+        "responseBody": "={{ ({ status: 'error', reason: 'missing_transcript_or_recap' }) }}",
+        "options": {}
+      },
+      "id": "Respond_MissingCapture",
+      "name": "Respond Missing Capture",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [760, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"You are analyzing a Toyota sales call for Jack Marley Riggs.\\n\\nReturn STRICT JSON:\\n{\\n  \\\"ai_summary\\\": \\\"\\\",\\n  \\\"objections\\\": [],\\n  \\\"timeline\\\": \\\"\\\",\\n  \\\"primary_motivation\\\": \\\"\\\",\\n  \\\"use_case\\\": \\\"\\\",\\n  \\\"desired_features\\\": [],\\n  \\\"budget_sensitivity\\\": \\\"low|medium|high|unknown\\\",\\n  \\\"next_action\\\": \\\"\\\",\\n  \\\"status_recommendation\\\": \\\"\\\",\\n  \\\"ai_confidence\\\": 0.0\\n}\\n\\nLead: \" + ($json.full_name || '') + \"\\nVehicle: \" + ($json.vehicle_interest || '') + \"\\nAnalysis mode: \" + $json.analysis_mode + \"\\nInput:\\n\" + $json.analysis_input}) }}",
+        "options": {}
+      },
+      "id": "HTTP_CallExtract",
+      "name": "Call Extract AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed = null; let parseError = false;\ntry { const raw = $json.response || ''; const match = raw.match(/\\{[\\s\\S]*\\}/); if (match) parsed = JSON.parse(match[0]); else parseError = true; } catch (e) { parseError = true; }\nif (!parsed) parsed = { ai_summary: 'AI call extraction failed - manual review needed', objections: [], timeline: '', primary_motivation: '', use_case: '', desired_features: [], budget_sensitivity: 'unknown', next_action: 'Review call manually', status_recommendation: '', ai_confidence: 0 };\nreturn [{ json: { ...$items('Choose Analysis Path',0,0)[0].json, parsed_call: parsed, ai_parse_error: parseError } }];"
+      },
+      "id": "Code_ParseCall",
+      "name": "Parse Call JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (v) => String(v).replace(/'/g, \"''\");\nconst p = $json.parsed_call || {};\nconst clauses = [];\nif (p.ai_summary) clauses.push(`ai_summary = '${esc(p.ai_summary)}'`);\nif (p.timeline) clauses.push(`timeline = '${esc(p.timeline)}'`);\nif (p.primary_motivation) clauses.push(`primary_motivation = '${esc(p.primary_motivation)}'`);\nif (p.use_case) clauses.push(`use_case = '${esc(p.use_case)}'`);\nif (p.desired_features && p.desired_features.length > 0) clauses.push(`desired_features = '${esc(JSON.stringify(p.desired_features))}'::jsonb`);\nif (p.budget_sensitivity && p.budget_sensitivity !== 'unknown') clauses.push(`budget_sensitivity = '${esc(p.budget_sensitivity)}'`);\nconst rawStatus = String(p.status_recommendation || '').toLowerCase();\nlet canonicalStatus = '';\nif (rawStatus.includes('appointment')) canonicalStatus = 'APPOINTMENT_SET';\nelse if (rawStatus.includes('show')) canonicalStatus = 'SHOWED';\nelse if (rawStatus.includes('won') || rawStatus.includes('sold') || rawStatus.includes('delivered')) canonicalStatus = 'CLOSED_WON';\nelse if (rawStatus.includes('lost') || rawStatus.includes('dead')) canonicalStatus = 'CLOSED_LOST';\nelse if (rawStatus.includes('qualified')) canonicalStatus = 'QUALIFIED';\nelse if (rawStatus.includes('engaged') || rawStatus.includes('ready') || rawStatus.includes('responsive')) canonicalStatus = 'ENGAGED';\nelse if (rawStatus.includes('attempt')) canonicalStatus = 'ATTEMPTED_CONTACT';\nelse if (rawStatus.includes('new')) canonicalStatus = 'NEW';\nif (canonicalStatus) clauses.push(`status = '${canonicalStatus}'`);\nclauses.push(`consent_recording_status = '${esc($json.consent_recording_status)}'`);\nclauses.push('updated_at = NOW()'); clauses.push('last_contact_at = NOW()');\nreturn [{ json: { ...$json, lead_update_query: `UPDATE leads SET ${clauses.join(', ')} WHERE id = '${$json.id}';` } }];"
+      },
+      "id": "Code_BuildLeadUpdate",
+      "name": "Build Lead Update Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1020, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{$json.lead_update_query}}",
+        "options": {}
+      },
+      "id": "Postgres_UpdateLead",
+      "name": "Update Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1280, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, transcript, ai_summary, outcome, workflow_run_id)\nVALUES (\n  '{{ $items(\"Build Lead Update Query\",0,0)[0].json.id }}',\n  'call_capture',\n  '{{ $items(\"Build Lead Update Query\",0,0)[0].json.channel }}',\n  'inbound',\n  '{{ ($items(\"Build Lead Update Query\",0,0)[0].json.recap || $items(\"Build Lead Update Query\",0,0)[0].json.transcript || '').replace(/'/g, \"''\") }}',\n  '{{ ($items(\"Build Lead Update Query\",0,0)[0].json.transcript || '').replace(/'/g, \"''\") }}',\n  '{{ ($items(\"Build Lead Update Query\",0,0)[0].json.parsed_call.ai_summary || '').replace(/'/g, \"''\") }}',\n  '{{ $items(\"Build Lead Update Query\",0,0)[0].json.analysis_mode }}',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogCall",
+      "name": "Log Call Activity",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1540, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_tasks (lead_id, task_type, title, description, due_at, priority, status)\nVALUES (\n  '{{ $items(\"Build Lead Update Query\",0,0)[0].json.id }}',\n  'manual_review',\n  'Review call and complete next step',\n  'AI next action: {{ ($items(\"Build Lead Update Query\",0,0)[0].json.parsed_call.next_action || \"Review manually\").replace(/'/g, \"''\") }}',\n  NOW() + INTERVAL '30 minutes',\n  2,\n  'OPEN'\n);",
+        "options": {}
+      },
+      "id": "Postgres_CreateTask",
+      "name": "Create Follow-Up Task",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1800, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$items(\"Build Lead Update Query\",0,0)[0].json.draft_followup}}",
+              "operation": "equal",
+              "value2": "true"
+            }
+          ]
+        }
+      },
+      "id": "If_DraftFollowup",
+      "name": "Draft Follow-Up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2060, 500]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"You are writing a Toyota customer follow-up for Jack Marley Riggs.\\n\\nTone rules:\\n- Very polite but relaxed\\n- Warm and respectful\\n- Natural, concise, inviting\\n- Never pushy\\n- No emojis\\n\\nContext:\\n- Customer: \" + ($json.full_name || '') + \"\\n- Vehicle: \" + ($json.vehicle_interest || '') + \"\\n- AI call summary: \" + ($json.parsed_call.ai_summary || '') + \"\\n- Next action: \" + ($json.parsed_call.next_action || '') + \"\\n\\nReturn ONLY the final message.\"}) }}",
+        "options": {}
+      },
+      "id": "HTTP_DraftFollowup",
+      "name": "Draft Follow-Up AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2320, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "let draft = ($json.response || '').trim();\nconst lines = draft.split('\\n').filter((l) => l.trim().length > 0);\nif (lines.length > 1 && lines[0].toLowerCase().includes('here')) draft = lines.slice(1).join('\\n').trim();\nif (draft.startsWith('\"') && draft.endsWith('\"')) draft = draft.slice(1, -1);\nreturn [{ json: { ...$items('Build Lead Update Query',0,0)[0].json, drafted_followup_message: draft } }];"
+      },
+      "id": "Code_ExtractFollowup",
+      "name": "Extract Follow-Up Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2580, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO approval_queue (\n  lead_id, source_workflow, source_execution_id, message_type, draft_purpose, original_message_body, approval_status, reviewer_name, active_reply, safety_check_status\n) VALUES (\n  '{{ $json.id }}',\n  'toyota_call_capture_ai_assistant',\n  '{{ $execution.id }}',\n  'sms',\n  'follow_up',\n  '{{ $json.drafted_followup_message.replace(/'/g, \"''\") }}',\n  'PENDING',\n  'Jack',\n  TRUE,\n  'NOT_RUN'\n)\nRETURNING id AS approval_queue_id;",
+        "options": {}
+      },
+      "id": "Postgres_QueueFollowup",
+      "name": "Queue Follow-Up Draft",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [2840, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, outcome, workflow_run_id)\nVALUES (\n  '{{ $items(\"Extract Follow-Up Draft\",0,0)[0].json.id }}',\n  'follow_up_queued',\n  'sms',\n  'outbound',\n  'Approval queue row {{ $json.approval_queue_id }} created after call capture.',\n  'queued_for_review',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogQueued",
+      "name": "Log Queue Activity",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [3100, 500]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ ({ status: 'processed', lead_id: $json.id, analysis_mode: $json.analysis_mode, approval_queue_id: $json.approval_queue_id || '' }) }}",
+        "options": {}
+      },
+      "id": "Respond_Success",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [3360, 380]
+    }
+  ],
+  "connections": {
+    "call_capture_webhook": { "main": [[{ "node": "Set Call Input", "type": "main", "index": 0 }]] },
+    "Set Call Input": { "main": [[{ "node": "Find Lead", "type": "main", "index": 0 }]] },
+    "Find Lead": { "main": [[{ "node": "Lead Missing?", "type": "main", "index": 0 }]] },
+    "Lead Missing?": {
+      "main": [
+        [{ "node": "Choose Analysis Path", "type": "main", "index": 0 }],
+        [{ "node": "Log Missing Lead", "type": "main", "index": 0 }]
+      ]
+    },
+    "Log Missing Lead": { "main": [[{ "node": "Respond Missing Lead", "type": "main", "index": 0 }]] },
+    "Choose Analysis Path": { "main": [[{ "node": "Missing Analysis Input?", "type": "main", "index": 0 }]] },
+    "Missing Analysis Input?": {
+      "main": [
+        [{ "node": "Call Extract AI", "type": "main", "index": 0 }],
+        [{ "node": "Reject Empty Capture", "type": "main", "index": 0 }]
+      ]
+    },
+    "Reject Empty Capture": { "main": [[{ "node": "Respond Missing Capture", "type": "main", "index": 0 }]] },
+    "Call Extract AI": { "main": [[{ "node": "Parse Call JSON", "type": "main", "index": 0 }]] },
+    "Parse Call JSON": { "main": [[{ "node": "Build Lead Update Query", "type": "main", "index": 0 }]] },
+    "Build Lead Update Query": { "main": [[{ "node": "Update Lead", "type": "main", "index": 0 }]] },
+    "Update Lead": { "main": [[{ "node": "Log Call Activity", "type": "main", "index": 0 }]] },
+    "Log Call Activity": { "main": [[{ "node": "Create Follow-Up Task", "type": "main", "index": 0 }]] },
+    "Create Follow-Up Task": { "main": [[{ "node": "Draft Follow-Up?", "type": "main", "index": 0 }]] },
+    "Draft Follow-Up?": {
+      "main": [
+        [{ "node": "Respond Success", "type": "main", "index": 0 }],
+        [{ "node": "Draft Follow-Up AI", "type": "main", "index": 0 }]
+      ]
+    },
+    "Draft Follow-Up AI": { "main": [[{ "node": "Extract Follow-Up Draft", "type": "main", "index": 0 }]] },
+    "Extract Follow-Up Draft": { "main": [[{ "node": "Queue Follow-Up Draft", "type": "main", "index": 0 }]] },
+    "Queue Follow-Up Draft": { "main": [[{ "node": "Log Queue Activity", "type": "main", "index": 0 }]] },
+    "Log Queue Activity": { "main": [[{ "node": "Respond Success", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

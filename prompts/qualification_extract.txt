@@ -1,0 +1,15 @@
+Extract structured qualification data from this customer reply or call recap.
+
+Return STRICT JSON:
+{
+  "primary_motivation": "",
+  "use_case": "",
+  "desired_features": [],
+  "budget_sensitivity": "low|medium|high|unknown",
+  "timeline": "",
+  "emotional_driver": "",
+  "next_best_question": ""
+}
+
+Input:
+{{INPUT}}

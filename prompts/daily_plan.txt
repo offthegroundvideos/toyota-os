@@ -1,0 +1,24 @@
+Build a workday plan for Jack Marley Riggs from 9:00 AM to 6:00 PM.
+
+Priority order:
+1. appointments
+2. new leads
+3. follow-ups
+4. stale leads
+
+Call blocks should be 30 minutes.
+
+Return STRICT JSON array:
+[
+  {
+    "start_time": "",
+    "end_time": "",
+    "block_type": "",
+    "title": "",
+    "instructions": "",
+    "lead_id": ""
+  }
+]
+
+Input:
+{{INPUT}}

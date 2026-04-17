@@ -1,0 +1,9 @@
+{
+  "workflows": [
+    {
+      "name": "toyota_daily_command_os",
+      "workflowId": "aec905p2HrGmJYHG",
+      "patchFile": ".\\deploy\\patches\\patch-daily-command-v3.json"
+    }
+  ]
+}

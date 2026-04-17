@@ -1,0 +1,37 @@
+{
+  "renameTo": "toyota_daily_command_os",
+  "requiredNodes": [
+    "Set Planner Flags",
+    "Query Open Work",
+    "Shape Planner Input",
+    "Build Daily Plan AI",
+    "Parse Daily Plan",
+    "Plan Parse Failed?",
+    "Clear Existing Blocks",
+    "Build Schedule Inserts",
+    "Insert Schedule Blocks",
+    "Find Draft Candidates",
+    "Generate Customer Drafts?",
+    "Draft Planner Messages",
+    "Extract Planner Draft",
+    "Queue Planner Draft",
+    "Log Planner Queue Creation",
+    "Build Jack Summary"
+  ],
+  "forbiddenNodes": [
+    "Send Message"
+  ],
+  "requiredEdges": [
+    { "source": "Draft Planner Messages", "target": "Extract Planner Draft" },
+    { "source": "Extract Planner Draft", "target": "Queue Planner Draft" },
+    { "source": "Queue Planner Draft", "target": "Log Planner Queue Creation" },
+    { "source": "Generate Customer Drafts?", "target": "Draft Planner Messages" },
+    { "source": "Generate Customer Drafts?", "target": "Build Jack Summary" }
+  ],
+  "forbiddenEdges": [
+    { "source": "Draft Planner Messages", "target": "Send Message" },
+    { "source": "Extract Planner Draft", "target": "Send Message" }
+  ],
+  "nodeOps": [],
+  "connectionOps": []
+}

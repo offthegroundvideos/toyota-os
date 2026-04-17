@@ -1,0 +1,50 @@
+{
+  "name": "crm_adapter_dealer_inspire_email_ingest",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crm-adapter-dealer-inspire",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "Trigger_DealerInspire",
+      "name": "crm_adapter_dealer_inspire_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-960, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || $json;\nconst text = `${body.subject || ''}\\n${body.email_body || body.body || ''}`;\nconst email = body.email || (text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i) || [''])[0];\nconst phone = body.phone || (text.match(/(?:\\+?1[-.\\s]?)?(?:\\(?\\d{3}\\)?[-.\\s]?\\d{3}[-.\\s]?\\d{4})/) || [''])[0];\nconst fullName = body.full_name || body.name || '';\nconst vehicle = body.vehicle_interest || body.vehicle || body.page || '';\nconst notes = [`Dealer Inspire lead`, text.trim()].filter(Boolean).join('\\n\\n');\nreturn [{ json: { source_system: 'dealer_inspire', source_record_id: body.message_id || body.source_record_id || '', full_name: fullName, phone, email, vehicle_interest: vehicle, lead_stage: body.lead_stage || '', appointment_status: body.appointment_status || '', last_activity_at: body.received_at || '', notes_raw: notes, assigned_to: 'Jack', raw_payload: JSON.stringify(body) } }];"
+      },
+      "id": "Code_ParseDealerInspire",
+      "name": "Parse Dealer Inspire",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-700, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/k8qW6kaAZSCEurCx/new_lead_webhook/new-lead",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_ToIntake",
+      "name": "Dealer Inspire To Intake",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-440, 260]
+    }
+  ],
+  "connections": {
+    "crm_adapter_dealer_inspire_webhook": { "main": [[{ "node": "Parse Dealer Inspire", "type": "main", "index": 0 }]] },
+    "Parse Dealer Inspire": { "main": [[{ "node": "Dealer Inspire To Intake", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

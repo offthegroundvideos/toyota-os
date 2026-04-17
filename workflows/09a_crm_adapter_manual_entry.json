@@ -1,0 +1,67 @@
+{
+  "name": "crm_adapter_manual_entry",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "crm-adapter-manual-entry",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "Trigger_ManualEntry",
+      "name": "crm_adapter_manual_entry_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-780, 260]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": false,
+        "values": {
+          "string": [
+            { "name": "source_system", "value": "manual" },
+            { "name": "source_record_id", "value": "={{ $json.source_record_id || '' }}" },
+            { "name": "full_name", "value": "={{ $json.full_name || '' }}" },
+            { "name": "phone", "value": "={{ $json.phone || '' }}" },
+            { "name": "email", "value": "={{ $json.email || '' }}" },
+            { "name": "vehicle_interest", "value": "={{ $json.vehicle_interest || '' }}" },
+            { "name": "lead_stage", "value": "={{ $json.lead_stage || '' }}" },
+            { "name": "appointment_status", "value": "={{ $json.appointment_status || '' }}" },
+            { "name": "last_activity_at", "value": "={{ $json.last_activity_at || '' }}" },
+            { "name": "notes_raw", "value": "={{ $json.notes_raw || '' }}" },
+            { "name": "assigned_to", "value": "Jack" },
+            { "name": "raw_payload", "value": "={{ JSON.stringify($json) }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "Set_ManualNormalized",
+      "name": "Build Manual Normalized",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-520, 260]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/k8qW6kaAZSCEurCx/new_lead_webhook/new-lead",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "Exec_ToIntake",
+      "name": "Send To Lead Intake",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-260, 260]
+    }
+  ],
+  "connections": {
+    "crm_adapter_manual_entry_webhook": { "main": [[{ "node": "Build Manual Normalized", "type": "main", "index": 0 }]] },
+    "Build Manual Normalized": { "main": [[{ "node": "Send To Lead Intake", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

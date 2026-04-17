@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Toyota OS Mockup</title>
+  <style>
+    :root {
+      --ink: #0d1720;
+      --muted: #5f6f7c;
+      --line: rgba(13, 23, 32, 0.12);
+      --paper: #f4efe6;
+      --card: rgba(255, 252, 246, 0.76);
+      --card-strong: rgba(255, 252, 246, 0.9);
+      --brand: #c53d27;
+      --brand-deep: #8f2413;
+      --evergreen: #35594a;
+      --sky: #b8d5df;
+      --gold: #c7973c;
+      --shadow: 0 24px 60px rgba(16, 27, 38, 0.16);
+      --radius-xl: 30px;
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+      --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      --sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(197, 61, 39, 0.2), transparent 28%),
+        radial-gradient(circle at top right, rgba(184, 213, 223, 0.55), transparent 34%),
+        linear-gradient(180deg, #f7f2e9 0%, #efe7d9 38%, #e7ddd0 100%);
+    }
+
+    .shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 28px;
+    }
+
+    .poster {
+      position: relative;
+      overflow: hidden;
+      min-height: calc(100svh - 56px);
+      border: 1px solid rgba(13, 23, 32, 0.08);
+      border-radius: 36px;
+      background:
+        linear-gradient(135deg, rgba(255, 251, 245, 0.92), rgba(240, 230, 215, 0.72)),
+        linear-gradient(120deg, rgba(197, 61, 39, 0.05), rgba(53, 89, 74, 0.04));
+      box-shadow: var(--shadow);
+    }
+
+    .poster::before,
+    .poster::after {
+      content: "";
+      position: absolute;
+      border-radius: 999px;
+      pointer-events: none;
+      filter: blur(4px);
+    }
+
+    .poster::before {
+      width: 460px;
+      height: 460px;
+      top: -120px;
+      right: -100px;
+      background: radial-gradient(circle, rgba(197, 61, 39, 0.18), transparent 68%);
+    }
+
+    .poster::after {
+      width: 540px;
+      height: 540px;
+      bottom: -180px;
+      left: -180px;
+      background: radial-gradient(circle, rgba(53, 89, 74, 0.16), transparent 72%);
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 22px 26px 18px;
+      border-bottom: 1px solid rgba(13, 23, 32, 0.08);
+    }
+
+    .brandlock {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .crest {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      color: #fff;
+      background: linear-gradient(180deg, var(--brand), var(--brand-deep));
+      font-family: var(--serif);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    }
+
+    .eyebrow {
+      font: 600 12px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .brandlock h1 {
+      margin: 0;
+      font: 700 clamp(2rem, 3vw, 3.15rem)/0.94 var(--serif);
+      letter-spacing: -0.04em;
+    }
+
+    .brandlock p {
+      margin: 7px 0 0;
+      max-width: 480px;
+      color: var(--muted);
+      font-size: 0.98rem;
+    }
+
+    .status-strip {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border: 1px solid rgba(13, 23, 32, 0.08);
+      border-radius: 999px;
+      background: rgba(255, 252, 246, 0.72);
+      font: 600 12px/1.2 var(--mono);
+      color: var(--ink);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      backdrop-filter: blur(10px);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--evergreen);
+      box-shadow: 0 0 0 6px rgba(53, 89, 74, 0.14);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.2fr 0.96fr 0.82fr;
+      gap: 18px;
+      padding: 20px 22px 24px;
+    }
+
+    .column {
+      display: grid;
+      gap: 18px;
+      align-content: start;
+    }
+
+    .panel {
+      position: relative;
+      border: 1px solid rgba(13, 23, 32, 0.08);
+      border-radius: var(--radius-xl);
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      overflow: hidden;
+    }
+
+    .panel.pad {
+      padding: 22px;
+    }
+
+    .panel-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .panel-title h2,
+    .panel-title h3 {
+      margin: 0;
+      font: 700 1.1rem/1.1 var(--serif);
+      letter-spacing: -0.03em;
+    }
+
+    .panel-title span {
+      font: 600 11px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+    }
+
+    .hero-card {
+      min-height: 360px;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: 24px;
+      background:
+        linear-gradient(145deg, rgba(255, 252, 247, 0.9), rgba(245, 238, 227, 0.65)),
+        linear-gradient(180deg, rgba(197, 61, 39, 0.08), rgba(184, 213, 223, 0.18));
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .hero-kicker {
+      font: 600 12px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      color: var(--brand);
+      margin-bottom: 14px;
+    }
+
+    .hero-card h2 {
+      margin: 0;
+      max-width: 11ch;
+      font: 700 clamp(2.3rem, 5vw, 4.5rem)/0.9 var(--serif);
+      letter-spacing: -0.06em;
+    }
+
+    .hero-card p {
+      margin: 16px 0 0;
+      max-width: 44ch;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1.5;
+    }
+
+    .hero-metrics {
+      display: grid;
+      gap: 12px;
+    }
+
+    .metric {
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.56);
+      border: 1px solid rgba(13, 23, 32, 0.08);
+    }
+
+    .metric strong {
+      display: block;
+      font: 700 2rem/0.95 var(--serif);
+      letter-spacing: -0.05em;
+    }
+
+    .metric small {
+      display: block;
+      margin-top: 5px;
+      color: var(--muted);
+      font: 600 12px/1.4 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .hero-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 16px;
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(13, 23, 32, 0.08);
+    }
+
+    .cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 18px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fff;
+      font: 600 13px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 12px;
+    }
+
+    .slot {
+      display: grid;
+      grid-template-columns: 70px 1fr;
+      gap: 14px;
+      align-items: start;
+      padding: 14px 0;
+      border-top: 1px solid rgba(13, 23, 32, 0.07);
+    }
+
+    .slot:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .slot time {
+      font: 600 12px/1.2 var(--mono);
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .slot strong {
+      display: block;
+      font: 700 1rem/1.2 var(--serif);
+      margin-bottom: 6px;
+    }
+
+    .slot p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+
+    .lead-card {
+      padding: 22px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(248, 243, 235, 0.84));
+    }
+
+    .lead-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: start;
+      margin-bottom: 18px;
+    }
+
+    .lead-header h3 {
+      margin: 6px 0 0;
+      font: 700 2rem/0.92 var(--serif);
+      letter-spacing: -0.05em;
+    }
+
+    .badge {
+      padding: 8px 11px;
+      border-radius: 999px;
+      font: 700 11px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      background: rgba(53, 89, 74, 0.14);
+      color: var(--evergreen);
+      border: 1px solid rgba(53, 89, 74, 0.2);
+    }
+
+    .stat-rail {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .mini {
+      padding: 14px;
+      border: 1px solid rgba(13, 23, 32, 0.08);
+      border-radius: 18px;
+      background: rgba(255,255,255,0.56);
+    }
+
+    .mini label {
+      display: block;
+      color: var(--muted);
+      font: 600 11px/1.2 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 10px;
+    }
+
+    .mini strong {
+      font: 700 1.9rem/0.95 var(--serif);
+      letter-spacing: -0.05em;
+    }
+
+    .detail-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .detail-row {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 12px;
+      align-items: start;
+      padding-top: 12px;
+      border-top: 1px solid rgba(13, 23, 32, 0.07);
+    }
+
+    .detail-row:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .detail-row label {
+      color: var(--muted);
+      font: 600 12px/1.35 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .detail-row div {
+      line-height: 1.45;
+    }
+
+    .message {
+      padding: 18px;
+      border-radius: 22px;
+      background: var(--card-strong);
+      border: 1px solid rgba(13, 23, 32, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.5);
+    }
+
+    .message p {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.65;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .button {
+      padding: 12px 14px;
+      border-radius: 999px;
+      font: 700 11px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      border: 1px solid rgba(13, 23, 32, 0.08);
+      background: #fffdf8;
+    }
+
+    .button.primary {
+      background: linear-gradient(180deg, var(--brand), var(--brand-deep));
+      color: white;
+      border-color: transparent;
+    }
+
+    .log {
+      display: grid;
+      gap: 12px;
+    }
+
+    .log-item {
+      padding: 14px 0;
+      border-top: 1px solid rgba(13, 23, 32, 0.07);
+    }
+
+    .log-item:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .log-item strong {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+      font: 700 0.98rem/1.2 var(--serif);
+    }
+
+    .log-item span {
+      color: var(--muted);
+      font: 600 11px/1 var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .log-item p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.93rem;
+      line-height: 1.45;
+    }
+
+    .stack {
+      display: grid;
+      gap: 14px;
+    }
+
+    .trace {
+      padding: 16px;
+      border-radius: 22px;
+      background: rgba(10, 20, 28, 0.92);
+      color: #edf4f6;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.6;
+      overflow: hidden;
+    }
+
+    .trace strong {
+      color: #fff;
+      display: block;
+      margin-bottom: 12px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+    }
+
+    .trace .ok {
+      color: #9ce2b0;
+    }
+
+    .trace .wait {
+      color: #f5d685;
+    }
+
+    .tiny-note {
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 1180px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .shell {
+        padding: 14px;
+      }
+
+      .poster {
+        min-height: auto;
+        border-radius: 24px;
+      }
+
+      .topbar {
+        align-items: start;
+        flex-direction: column;
+      }
+
+      .stat-rail {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-footer {
+        flex-direction: column;
+        align-items: start;
+      }
+
+      .detail-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <main class="poster">
+      <section class="topbar">
+        <div class="brandlock">
+          <div class="crest">TO</div>
+          <div>
+            <div class="eyebrow">Jack Marley Riggs Dealer OS</div>
+            <h1>Toyota OS</h1>
+            <p>Internal command surface for intake, qualification, approval-queue drafting, and dealership follow-up orchestration.</p>
+          </div>
+        </div>
+        <div class="status-strip">
+          <div class="chip"><span class="dot"></span> Intake Live</div>
+          <div class="chip">Execution 21 Succeeded</div>
+          <div class="chip">Approval Queue Native</div>
+        </div>
+      </section>
+
+      <section class="layout">
+        <div class="column">
+          <article class="panel hero-card">
+            <div class="hero-grid">
+              <div>
+                <div class="hero-kicker">What We Actually Built</div>
+                <h2>Lead intake now lands as a working operating loop.</h2>
+                <p>Webhook intake is live in `n8n`, writes into Postgres, scores the lead, creates the first task, drafts the first message, and places it into the approval queue for human review.</p>
+              </div>
+              <div class="hero-metrics">
+                <div class="metric">
+                  <strong>1</strong>
+                  <small>Live Intake Workflow Green</small>
+                </div>
+                <div class="metric">
+                  <strong>2</strong>
+                  <small>Pending Approval Drafts for Sarah</small>
+                </div>
+                <div class="metric">
+                  <strong>21</strong>
+                  <small>Latest Successful Execution</small>
+                </div>
+              </div>
+            </div>
+            <div class="hero-footer">
+              <div class="tiny-note">This mockup is grounded in the actual workflow state we verified: `toyota_new_lead_intake` succeeds, queue rows are written, and activity logging completes.</div>
+              <div class="cta">Mission Control Preview</div>
+            </div>
+          </article>
+
+          <article class="panel pad">
+            <div class="panel-title">
+              <h2>Daily Command</h2>
+              <span>Jack's Day</span>
+            </div>
+            <div class="timeline">
+              <div class="slot">
+                <time>10:35</time>
+                <div>
+                  <strong>Review Sarah's first-touch draft</strong>
+                  <p>Approval queue item created after website lead intake. Decide approve, edit, or hold before any outbound send.</p>
+                </div>
+              </div>
+              <div class="slot">
+                <time>11:00</time>
+                <div>
+                  <strong>Call stale warm leads</strong>
+                  <p>Follow-up block reserved for comparison shoppers who have money and timing but need the right fit.</p>
+                </div>
+              </div>
+              <div class="slot">
+                <time>1:30</time>
+                <div>
+                  <strong>Replan from now</strong>
+                  <p>Midday rebalancing once fresh lead volume, approvals, and inbound replies have changed the board.</p>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="column">
+          <article class="panel lead-card">
+            <div class="panel-title">
+              <div>
+                <span>Selected Lead</span>
+                <h3>Sarah Johnson</h3>
+              </div>
+              <div class="badge">Pending Review</div>
+            </div>
+
+            <div class="stat-rail">
+              <div class="mini">
+                <label>Lead Score</label>
+                <strong>5</strong>
+              </div>
+              <div class="mini">
+                <label>Urgency</label>
+                <strong>1</strong>
+              </div>
+              <div class="mini">
+                <label>Task</label>
+                <strong>OPEN</strong>
+              </div>
+            </div>
+
+            <div class="detail-list">
+              <div class="detail-row">
+                <label>Vehicle</label>
+                <div>2024 RAV4 XLE</div>
+              </div>
+              <div class="detail-row">
+                <label>Source</label>
+                <div>Website lead intake</div>
+              </div>
+              <div class="detail-row">
+                <label>AI Summary</label>
+                <div>Interested in a family-friendly RAV4 with good gas mileage. Replace-current-car intent is clear, but exact buying timeline still needs discovery.</div>
+              </div>
+              <div class="detail-row">
+                <label>Next Action</label>
+                <div>Contact customer to discuss 2024 RAV4 XLE options.</div>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel pad">
+            <div class="panel-title">
+              <h2>Approval Queue</h2>
+              <span>Human In The Loop</span>
+            </div>
+
+            <div class="message">
+              <p>Good afternoon Sarah, this is Jack with Toyota. I saw your website inquiry on the 2024 RAV4 XLE. I'd be happy to help answer any questions and make things easy for you. When you have a moment, let me know what you're looking for and the best time to connect.</p>
+            </div>
+
+            <div class="action-row">
+              <div class="button primary">Approve Send</div>
+              <div class="button">Edit Draft</div>
+              <div class="button">Hold</div>
+            </div>
+          </article>
+        </div>
+
+        <div class="column">
+          <article class="panel pad">
+            <div class="panel-title">
+              <h2>Runtime Trace</h2>
+              <span>Execution 21</span>
+            </div>
+            <div class="trace">
+              <strong>toyota_new_lead_intake</strong>
+              <div><span class="ok">OK</span> webhook received</div>
+              <div><span class="ok">OK</span> phone normalized to 17075550199</div>
+              <div><span class="ok">OK</span> lead upserted in Postgres</div>
+              <div><span class="ok">OK</span> lead scored</div>
+              <div><span class="ok">OK</span> first-contact task created</div>
+              <div><span class="ok">OK</span> first-touch draft generated</div>
+              <div><span class="ok">OK</span> approval queue row inserted</div>
+              <div><span class="ok">OK</span> lead activity logged</div>
+            </div>
+          </article>
+
+          <article class="panel pad">
+            <div class="panel-title">
+              <h2>Lead Activity</h2>
+              <span>Recent</span>
+            </div>
+            <div class="log">
+              <div class="log-item">
+                <strong>Lead intake processed <span>10:35 AM</span></strong>
+                <p>Outcome: processed_and_queued_for_approval.</p>
+              </div>
+              <div class="log-item">
+                <strong>First-contact task standing <span>OPEN</span></strong>
+                <p>Duplicate guard now prevents repeated open task creation on resubmitted intake payloads.</p>
+              </div>
+              <div class="log-item">
+                <strong>Approval draft protected <span>DEDUPED</span></strong>
+                <p>Repeat intake runs reuse the existing pending first-touch draft instead of inserting a new one.</p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

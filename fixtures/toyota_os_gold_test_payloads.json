@@ -1,0 +1,97 @@
+{
+  "lead_intake_happy_new": {
+    "full_name": "Sarah Johnson",
+    "phone": "(707) 555-0199",
+    "email": "sarah.j@email.com",
+    "source": "website",
+    "source_system": "manual",
+    "source_record_id": "web-1001",
+    "vehicle_interest": "2024 RAV4 XLE",
+    "notes_raw": "Looking to replace her current car. Wants good gas mileage and room for the kids.",
+    "raw_payload": {
+      "campaign": "toyota-marin-main-site",
+      "landing_page": "rav4"
+    }
+  },
+  "lead_intake_duplicate_update": {
+    "full_name": "Sarah Johnson",
+    "phone": "707-555-0199",
+    "email": "sarah.j@email.com",
+    "source": "phone_call",
+    "source_system": "manual",
+    "source_record_id": "call-2201",
+    "vehicle_interest": "2024 RAV4 Hybrid XLE",
+    "notes_raw": "Called back asking about hybrid options and cargo room.",
+    "raw_payload": {
+      "csr": "front-desk-transfer"
+    }
+  },
+  "lead_intake_hot_lead": {
+    "full_name": "Marcus Lee",
+    "phone": "1-415-555-0112",
+    "email": "marcus.lee@email.com",
+    "source": "website",
+    "source_system": "manual",
+    "source_record_id": "web-1002",
+    "vehicle_interest": "2025 Toyota Tacoma TRD Off-Road",
+    "notes_raw": "Ready to come in today. Wants the black one in stock and is mainly looking to sign paperwork if numbers make sense.",
+    "raw_payload": {
+      "stock_reference": "TAC-8821-BLK"
+    }
+  },
+  "lead_intake_warm_lead": {
+    "full_name": "Emily Carter",
+    "phone": "650.555.0183",
+    "email": "emily.carter@email.com",
+    "source": "website",
+    "source_system": "manual",
+    "source_record_id": "web-1003",
+    "vehicle_interest": "Camry / Corolla comparison",
+    "notes_raw": "Still comparing models and monthly payment range. Wants to think about it.",
+    "raw_payload": {
+      "comparison": ["Camry", "Corolla"]
+    }
+  },
+  "lead_intake_bad_phone_rejection": {
+    "full_name": "Short Phone",
+    "phone": "555",
+    "email": "short@test.com",
+    "source": "website",
+    "source_system": "manual",
+    "source_record_id": "web-bad-01",
+    "vehicle_interest": "Tacoma",
+    "notes_raw": "Bad phone test case."
+  },
+  "lead_intake_missing_name_email_rejection": {
+    "phone": "707-555-0188",
+    "source": "website",
+    "source_system": "manual",
+    "source_record_id": "web-bad-02",
+    "vehicle_interest": "Camry"
+  },
+  "safety_control_pending_block": {
+    "lead_id": "REPLACE_WITH_REAL_UUID",
+    "message_body": "Good morning, this is Jack Marley Riggs over at Toyota — I wanted to reach out about the RAV4.",
+    "message_type": "sms",
+    "approval_status": "PENDING",
+    "active_reply": false
+  },
+  "safety_control_cooldown_violation": {
+    "lead_id": "REPLACE_WITH_REAL_UUID",
+    "message_body": "Hope you're having a good day so far — I wanted to check back in.",
+    "message_type": "sms",
+    "approval_status": "APPROVED",
+    "active_reply": true
+  },
+  "safety_control_dnc_block": {
+    "lead_id": "REPLACE_WITH_REAL_UUID",
+    "message_body": "Good afternoon, I wanted to follow up on the Tacoma.",
+    "message_type": "sms",
+    "approval_status": "APPROVED",
+    "active_reply": false
+  },
+  "qualification_reply_parse": {
+    "lead_id": "REPLACE_WITH_REAL_UUID",
+    "reply_text": "My wife and I just had our second kid and need something bigger than our Civic. We do road trips to Oregon a lot, so comfort and good gas mileage matter. We'd like to buy in the next couple weeks."
+  }
+}

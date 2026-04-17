@@ -1,0 +1,356 @@
+{
+  "name": "toyota_qualification_discovery",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "Trigger_Qualification",
+      "name": "Qualification Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [-1780, 260]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-reply",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "Webhook_Reply",
+      "name": "lead_reply_webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-1780, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = ($json.body && typeof $json.body === 'object') ? $json.body : $json;\nreturn [{ json: {\n  lead_id: source.lead_id || '',\n  reply_text: '',\n  reply_channel: 'system',\n  entry_mode: 'trigger'\n} }];"
+      },
+      "id": "Set_TriggerInput",
+      "name": "Set Trigger Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1520, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = ($json.body && typeof $json.body === 'object') ? $json.body : $json;\nreturn [{ json: {\n  lead_id: source.lead_id || '',\n  reply_text: source.reply_text || '',\n  reply_channel: source.reply_channel || 'sms',\n  entry_mode: 'reply'\n} }];"
+      },
+      "id": "Set_ReplyInput",
+      "name": "Set Reply Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1520, 500]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH incoming AS (\n  SELECT\n    NULLIF('{{ $json.lead_id || '' }}', '')::uuid AS requested_lead_id,\n    '{{ ($json.reply_text || '').replace(/'/g, \"''\") }}' AS reply_text,\n    '{{ $json.reply_channel || 'system' }}' AS reply_channel,\n    '{{ $json.entry_mode || 'trigger' }}' AS entry_mode\n)\nSELECT l.id, l.full_name, l.phone, l.email, l.status, l.vehicle_interest, l.primary_motivation, l.use_case, l.desired_features, l.budget_sensitivity, l.timeline, l.emotional_driver, l.ai_summary, l.notes_raw, l.last_inbound_at, l.last_outbound_at,\n       incoming.reply_text, incoming.reply_channel, incoming.entry_mode\nFROM incoming\nLEFT JOIN LATERAL (\n  SELECT id, full_name, phone, email, status, vehicle_interest, primary_motivation, use_case, desired_features, budget_sensitivity, timeline, emotional_driver, ai_summary, notes_raw, last_inbound_at, last_outbound_at\n  FROM leads\n  WHERE id = incoming.requested_lead_id\n  LIMIT 1\n) l ON TRUE;",
+        "options": {}
+      },
+      "id": "Postgres_FetchLead",
+      "name": "Fetch Lead",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [-1000, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.id}}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "If_LeadMissing",
+      "name": "Lead Missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-740, 520]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 404,
+        "responseBody": "={{ ({ status: 'error', reason: 'lead_not_found', lead_id: $json.lead_id || '' }) }}",
+        "options": {}
+      },
+      "id": "Respond_MissingLead",
+      "name": "Respond Missing Lead",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [-480, 760]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.entry_mode}}",
+              "operation": "equal",
+              "value2": "reply"
+            }
+          ]
+        }
+      },
+      "id": "If_HasReply",
+      "name": "Has Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-740, 380]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"Extract structured qualification data from this customer reply or call recap.\\n\\nReturn STRICT JSON:\\n{\\n  \\\"primary_motivation\\\": \\\"\\\",\\n  \\\"use_case\\\": \\\"\\\",\\n  \\\"desired_features\\\": [],\\n  \\\"budget_sensitivity\\\": \\\"low|medium|high|unknown\\\",\\n  \\\"timeline\\\": \\\"\\\",\\n  \\\"emotional_driver\\\": \\\"\\\",\\n  \\\"next_best_question\\\": \\\"\\\"\\n}\\n\\nOnly fill in fields where the reply provides clear information. Leave other fields empty.\\n\\nVehicle interest: \" + ($json.vehicle_interest || '') + \"\\nCurrent summary: \" + ($json.ai_summary || '') + \"\\nCustomer reply:\\n\" + $json.reply_text}) }}",
+        "options": {}
+      },
+      "id": "HTTP_ExtractQualification",
+      "name": "Extract Qualification AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-480, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "let parsed = null;\nlet parseError = false;\ntry {\n  const raw = $json.response || '';\n  const match = raw.match(/\\{[\\s\\S]*\\}/);\n  if (match) parsed = JSON.parse(match[0]); else parseError = true;\n} catch (e) { parseError = true; }\nif (!parsed) parsed = { primary_motivation:'', use_case:'', desired_features:[], budget_sensitivity:'unknown', timeline:'', emotional_driver:'', next_best_question:'' };\nconst extracted = {};\nif (parsed.primary_motivation) extracted.primary_motivation = parsed.primary_motivation;\nif (parsed.use_case) extracted.use_case = parsed.use_case;\nif (parsed.desired_features && parsed.desired_features.length > 0) extracted.desired_features = parsed.desired_features;\nif (parsed.budget_sensitivity && parsed.budget_sensitivity !== 'unknown') extracted.budget_sensitivity = parsed.budget_sensitivity;\nif (parsed.timeline) extracted.timeline = parsed.timeline;\nif (parsed.emotional_driver) extracted.emotional_driver = parsed.emotional_driver;\nreturn [{ json: { ...$items('Fetch Lead',0,0)[0].json, extracted, extraction_parse_error: parseError, fields_extracted: Object.keys(extracted).length } }];"
+      },
+      "id": "Code_ParseQualification",
+      "name": "Parse Qualification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-220, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $json.extracted || {};\nconst esc = (v) => String(v).replace(/'/g, \"''\");\nconst clauses = [];\nif (e.primary_motivation) clauses.push(`primary_motivation = '${esc(e.primary_motivation)}'`);\nif (e.use_case) clauses.push(`use_case = '${esc(e.use_case)}'`);\nif (e.desired_features && e.desired_features.length > 0) clauses.push(`desired_features = '${esc(JSON.stringify(e.desired_features))}'::jsonb`);\nif (e.budget_sensitivity) clauses.push(`budget_sensitivity = '${esc(e.budget_sensitivity)}'`);\nif (e.timeline) clauses.push(`timeline = '${esc(e.timeline)}'`);\nif (e.emotional_driver) clauses.push(`emotional_driver = '${esc(e.emotional_driver)}'`);\nclauses.push('last_inbound_at = NOW()');\nclauses.push('updated_at = NOW()');\nreturn [{ json: { ...$json, update_query: `UPDATE leads SET ${clauses.join(', ')} WHERE id = '${$json.id}';` } }];"
+      },
+      "id": "Code_BuildUpdate",
+      "name": "Build Update Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [40, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{$json.update_query}}",
+        "options": {}
+      },
+      "id": "Postgres_UpdateLead",
+      "name": "Update Lead Qualification",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [300, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, outcome, workflow_run_id)\nVALUES (\n  '{{ $items(\"Build Update Query\",0,0)[0].json.id }}',\n  'customer_reply',\n  '{{ $items(\"Build Update Query\",0,0)[0].json.reply_channel }}',\n  'inbound',\n  '{{ $items(\"Build Update Query\",0,0)[0].json.reply_text.replace(/'/g, \"''\") }}',\n  'qualification_extracted ({{ $items(\"Build Update Query\",0,0)[0].json.fields_extracted }} fields)',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogReply",
+      "name": "Log Reply Activity",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [560, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE lead_tasks\nSET status = 'COMPLETED', completed_at = NOW()\nWHERE lead_id = '{{ $items(\"Build Update Query\",0,0)[0].json.id }}'\n  AND task_type = 'await_reply'\n  AND status = 'OPEN';",
+        "options": {}
+      },
+      "id": "Postgres_CloseAwaitReply",
+      "name": "Close Await Reply Tasks",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [820, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = { ...$items('Fetch Lead',0,0)[0].json };\nconst extracted = $json.extracted || {};\nfor (const [key, value] of Object.entries(extracted)) {\n  if (value !== '' && value !== 'unknown' && !(Array.isArray(value) && value.length === 0)) {\n    lead[key] = value;\n  }\n}\nconst checks = [\n  { key: 'primary_motivation', question_type: 'motivation', label: 'why they want the vehicle', example: 'what had you looking into the {{vehicle}} in the first place?' },\n  { key: 'use_case', question_type: 'use_case', label: 'what they will mainly use it for', example: 'what would you mainly be using it for day to day?' },\n  { key: 'desired_features', question_type: 'features', label: 'what features matter most', example: 'are there any particular features or options that are important to you?' },\n  { key: 'timeline', question_type: 'timeline', label: 'when they are looking to buy', example: 'do you have a particular timeframe you are working with?' },\n  { key: 'budget_sensitivity', question_type: 'budget', label: 'how price-sensitive they are', example: 'do you have a range in mind for your monthly payment, or are you more focused on finding the right fit first?' }\n];\nlet nextField = null; let filled = 0;\nfor (const c of checks) {\n  const value = lead[c.key];\n  const empty = !value || value === '' || value === 'unknown' || (Array.isArray(value) && value.length === 0) || value === '[]';\n  if (!empty) filled++;\n  if (empty && !nextField) nextField = c;\n}\nreturn [{ json: { ...lead, extracted, qualification_progress: `${filled}/5`, fully_qualified: filled >= 5, next_question_type: nextField ? nextField.question_type : 'none', next_question_label: nextField ? nextField.label : '', next_question_example: nextField ? nextField.example : '' } }];"
+      },
+      "id": "Code_DetermineMissing",
+      "name": "Determine Missing Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-480, 520]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.fully_qualified}}",
+              "operation": "isTrue"
+            }
+          ]
+        }
+      },
+      "id": "If_FullyQualified",
+      "name": "Fully Qualified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-220, 520]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads\nSET status = 'QUALIFIED', state_changed_at = NOW(), updated_at = NOW()\nWHERE id = '{{ $items(\"Determine Missing Fields\",0,0)[0].json.id }}'\n  AND status NOT IN ('APPOINTMENT_SET','SHOWED','CLOSED_WON','CLOSED_LOST');",
+        "options": {}
+      },
+      "id": "Postgres_MarkQualified",
+      "name": "Mark Qualified",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [40, 440]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_tasks (lead_id, task_type, title, description, due_at, priority, status)\nVALUES (\n  '{{ $items(\"Determine Missing Fields\",0,0)[0].json.id }}',\n  'set_appointment',\n  'Set appointment - lead is fully qualified',\n  'Qualification complete. Progress: {{ $items(\"Determine Missing Fields\",0,0)[0].json.qualification_progress }}. Ready for appointment-setting.',\n  NOW() + INTERVAL '1 hour',\n  1,\n  'OPEN'\n);",
+        "options": {}
+      },
+      "id": "Postgres_CreateAppointmentTask",
+      "name": "Create Appointment Task",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [300, 440]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, outcome, workflow_run_id)\nVALUES (\n  '{{ $items(\"Determine Missing Fields\",0,0)[0].json.id }}',\n  'qualification_complete',\n  'system',\n  'internal',\n  'Lead fully qualified. Progress: {{ $items(\"Determine Missing Fields\",0,0)[0].json.qualification_progress }}',\n  'qualified',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogQualified",
+      "name": "Log Qualified",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [560, 440]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ ({\"model\":\"qwen2.5:14b\",\"stream\":false,\"prompt\":\"You are writing messages for Jack Marley Riggs, a Toyota salesperson.\\n\\nTone rules:\\n- Very polite but relaxed\\n- Warm, respectful, inviting\\n- Southern manners\\n- Natural, not robotic\\n- Never pushy\\n- No emojis\\n- Keep concise\\n- Ask ONE question only\\n\\nYou need to learn: \" + $json.next_question_label + \"\\n\\nExample phrasing (adapt naturally, do not copy verbatim):\\n\\\"\" + $json.next_question_example + \"\\\"\\n\\nContext:\\n- Customer name: \" + ($json.full_name || '') + \"\\n- Vehicle interest: \" + ($json.vehicle_interest || '') + \"\\n- What we already know: \" + ($json.ai_summary || '') + \"\\n- Qualification progress: \" + $json.qualification_progress + \"\\n\\nReturn ONLY the message.\"}) }}",
+        "options": {}
+      },
+      "id": "HTTP_DraftQuestion",
+      "name": "Draft Question AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [40, 620]
+    },
+    {
+      "parameters": {
+        "jsCode": "let draft = ($json.response || '').trim();\nconst lines = draft.split('\\n').filter((l) => l.trim().length > 0);\nif (lines.length > 1 && lines[0].toLowerCase().includes('here')) draft = lines.slice(1).join('\\n').trim();\nif (draft.startsWith('\"') && draft.endsWith('\"')) draft = draft.slice(1, -1);\nreturn [{ json: { ...$items('Determine Missing Fields',0,0)[0].json, drafted_question: draft } }];"
+      },
+      "id": "Code_ExtractQuestion",
+      "name": "Extract Question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [300, 620]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO approval_queue (\n  lead_id, source_workflow, source_execution_id, message_type, draft_purpose, original_message_body, approval_status, reviewer_name, active_reply, safety_check_status\n) VALUES (\n  '{{ $json.id }}',\n  'toyota_qualification_discovery',\n  '{{ $execution.id }}',\n  'sms',\n  'qualification_question',\n  '{{ $json.drafted_question.replace(/'/g, \"''\") }}',\n  'PENDING',\n  'Jack',\n  TRUE,\n  'NOT_RUN'\n)\nRETURNING id AS approval_queue_id;",
+        "options": {}
+      },
+      "id": "Postgres_QueueDraft",
+      "name": "Queue Qualification Draft",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [560, 620]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_tasks (lead_id, task_type, title, description, due_at, priority, status)\nVALUES (\n  '{{ $items(\"Extract Question\",0,0)[0].json.id }}',\n  'await_reply',\n  'Waiting for reply - qualification question queued',\n  'Approval queue row {{ $json.approval_queue_id }} is ready for review.',\n  NOW() + INTERVAL '24 hours',\n  3,\n  'OPEN'\n);",
+        "options": {}
+      },
+      "id": "Postgres_CreateAwaitReply",
+      "name": "Create Await Reply Task",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [820, 620]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_activities (lead_id, activity_type, channel, direction, content, outcome, workflow_run_id)\nVALUES (\n  '{{ $items(\"Extract Question\",0,0)[0].json.id }}',\n  'qualification_question_queued',\n  'sms',\n  'outbound',\n  'Approval queue row {{ $json.approval_queue_id }} created for qualification question.',\n  'queued_for_review',\n  '{{ $execution.id }}'\n);",
+        "options": {}
+      },
+      "id": "Postgres_LogQueuedQuestion",
+      "name": "Log Qualification Queue Activity",
+      "type": "n8n-nodes-base.postgres","credentials":{"postgres":{"id":"toyota_os_postgres_cred","name":"Toyota OS Postgres"}},
+      "typeVersion": 2.4,
+      "position": [1080, 620]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ ({ status: 'processed', lead_id: $json.id, fully_qualified: $json.fully_qualified || false, approval_queue_id: $json.approval_queue_id || '' }) }}",
+        "options": {}
+      },
+      "id": "Respond_Qualification",
+      "name": "Respond Qualification",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1340, 520]
+    }
+  ],
+  "connections": {
+    "Qualification Trigger": { "main": [[{ "node": "Set Trigger Input", "type": "main", "index": 0 }]] },
+    "lead_reply_webhook": { "main": [[{ "node": "Set Reply Input", "type": "main", "index": 0 }]] },
+    "Set Trigger Input": { "main": [[{ "node": "Fetch Lead", "type": "main", "index": 0 }]] },
+    "Set Reply Input": { "main": [[{ "node": "Fetch Lead", "type": "main", "index": 0 }]] },
+    "Fetch Lead": { "main": [[{ "node": "Lead Missing?", "type": "main", "index": 0 }]] },
+    "Lead Missing?": {
+      "main": [
+        [{ "node": "Has Reply?", "type": "main", "index": 0 }],
+        [{ "node": "Respond Missing Lead", "type": "main", "index": 0 }]
+      ]
+    },
+    "Has Reply?": {
+      "main": [
+        [{ "node": "Extract Qualification AI", "type": "main", "index": 0 }],
+        [{ "node": "Determine Missing Fields", "type": "main", "index": 0 }]
+      ]
+    },
+    "Extract Qualification AI": { "main": [[{ "node": "Parse Qualification", "type": "main", "index": 0 }]] },
+    "Parse Qualification": { "main": [[{ "node": "Build Update Query", "type": "main", "index": 0 }]] },
+    "Build Update Query": { "main": [[{ "node": "Update Lead Qualification", "type": "main", "index": 0 }]] },
+    "Update Lead Qualification": { "main": [[{ "node": "Log Reply Activity", "type": "main", "index": 0 }]] },
+    "Log Reply Activity": { "main": [[{ "node": "Close Await Reply Tasks", "type": "main", "index": 0 }]] },
+    "Close Await Reply Tasks": { "main": [[{ "node": "Determine Missing Fields", "type": "main", "index": 0 }]] },
+    "Determine Missing Fields": { "main": [[{ "node": "Fully Qualified?", "type": "main", "index": 0 }]] },
+    "Fully Qualified?": {
+      "main": [
+        [{ "node": "Draft Question AI", "type": "main", "index": 0 }],
+        [{ "node": "Mark Qualified", "type": "main", "index": 0 }]
+      ]
+    },
+    "Mark Qualified": { "main": [[{ "node": "Create Appointment Task", "type": "main", "index": 0 }]] },
+    "Create Appointment Task": { "main": [[{ "node": "Log Qualified", "type": "main", "index": 0 }]] },
+    "Log Qualified": { "main": [[{ "node": "Respond Qualification", "type": "main", "index": 0 }]] },
+    "Draft Question AI": { "main": [[{ "node": "Extract Question", "type": "main", "index": 0 }]] },
+    "Extract Question": { "main": [[{ "node": "Queue Qualification Draft", "type": "main", "index": 0 }]] },
+    "Queue Qualification Draft": { "main": [[{ "node": "Create Await Reply Task", "type": "main", "index": 0 }]] },
+    "Create Await Reply Task": { "main": [[{ "node": "Log Qualification Queue Activity", "type": "main", "index": 0 }]] },
+    "Log Qualification Queue Activity": { "main": [[{ "node": "Respond Qualification", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
